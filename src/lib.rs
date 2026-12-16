@@ -198,7 +198,7 @@ pub mod prelude {
     // Config
     /// Application configuration loaded from `toxi.toml` or environment variables.
     pub use toxi_config::Config;
-    pub use toxi_core::json;
+    /// A JSON document. `json!` below builds one; `toxi::json` has parse/to_string.
     pub use toxi_core::json::Value;
 
     // Response helpers
@@ -261,7 +261,8 @@ pub mod prelude {
     /// `Serialize` and `Deserialize` derive macros.
     pub use serde::{Serialize, Deserialize};
 
-    /// `serde_json::json!` macro for inline JSON construction.
+    /// `json!` for inline JSON. Re-exported, so nothing has to be added to
+    /// your own Cargo.toml to use it.
     pub use serde_json::json;
 
     /// Build a CORS layer from configuration.
