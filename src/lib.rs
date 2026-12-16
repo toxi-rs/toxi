@@ -116,6 +116,10 @@ pub use toxi_core::impl_handler_for_fn;
 /// ```
 pub use toxi_core::json_response;
 
+/// JSON without adding serde_json to your own Cargo.toml: the `json!` macro
+/// and the `json` module (`Value`, `parse`, `to_string`, ...).
+pub use toxi_core::json;
+
 // ── Optional crate re-exports (behind feature flags) ─────────────────
 
 #[cfg(feature = "database")]
@@ -177,6 +181,7 @@ pub mod prelude {
         Error, Result,
         Request, Response,
         StatusCode, mpsc, BodyExt,
+        ListenAddr, Params, ParamValue,
         CorsConfig, HttpVersion,
         extract::{Json, Path, Query, State, FromRequest, Form, Cookies, Body, WebSocketUpgrade, PathParams},
     };
@@ -193,6 +198,8 @@ pub mod prelude {
     // Config
     /// Application configuration loaded from `toxi.toml` or environment variables.
     pub use toxi_config::Config;
+    pub use toxi_core::json;
+    pub use toxi_core::json::Value;
 
     // Response helpers
     /// Response helper functions: `json!({...})`, `text("...")`, `html("...")`,
