@@ -4358,7 +4358,7 @@ checksum = "8df9b6e13f2d32c91b9bd719c00d1958837bc7dec474d94952798cc8e69eeec3"
 
 [[package]]
 name = "toxi"
-version = "3.2.1"
+version = "3.2.2"
 dependencies = [
  "chrono",
  "http 1.6.0",
@@ -4449,9 +4449,9 @@ dependencies = [
 
 [[package]]
 name = "toxi-core"
-version = "3.2.0"
+version = "3.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "572e77b34514daf60932954fe05d5985f39ea205aa27fa9c683d8c9cfcc674fb"
+checksum = "0539677cae8de7330b37fd5ffabdd028ea2dd0c6cb462de6354290f8cd3545c2"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -4486,9 +4486,9 @@ dependencies = [
 
 [[package]]
 name = "toxi-db"
-version = "3.2.0"
+version = "3.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d82d6dd4a1948ce5d37339f76127da405142e0484f3f3689cb918bdda0400b64"
+checksum = "4c84d92a3f124ecefab02da37eb233eaf8a9900b354dfc4a1d38c37711409c83"
 dependencies = [
  "async-trait",
  "chrono",
