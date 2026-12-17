@@ -1,9 +1,9 @@
 [package]
 name = "toxi"
-version = "3.2.1"
+version = "3.2.2"
 edition = "2021"
 authors = ["Meshack Bahati Ouma <bahatikylemeshack@gmail.com>"]
-description = "A modern, high-performance framework for Rust."
+description = "Web framework for Rust: hand-written SQL that runs on SQLite, PostgreSQL and MySQL, with routing, auth, templates, jobs and real-time included."
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/toxi-rs/toxi"
 documentation = "https://rust-toxi.dev/docs/toxi"

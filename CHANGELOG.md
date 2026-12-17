@@ -4,6 +4,13 @@ Per-crate history extracted from the monolith changelog
 ([meshackbahati/toxi](https://github.com/meshackbahati/toxi/blob/main/CHANGELOG.md)),
 which remains the full documentation hub.
 
+## 3.2.2 - 2026-12-17
+
+### Changed
+
+- Crate description. It claimed performance the public benchmarks do not
+  support, or an ORM where the point is the SQL you write yourself.
+
 ## 3.2.0 - 2026-12-17
 
 - The crate builds. `default = ["full"]` included `http3`, which did not compile, so `cargo add toxi` followed by `cargo build` failed. `http3` is out of `full`, which is what the comment beside it already said.
