@@ -35,9 +35,9 @@ use toxi::prelude::*;
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let mut app = Application::new();
-    app.router_mut().get("/", |_| async {
-        Ok(Response::new("Hello, Toxi!"))
+    let mut app = Application::new(Config::load().unwrap());
+    app.router_mut().get("/", |_req: Request| async {
+        Response::text("Hello, Toxi!")
     });
     app.run().await
 }
