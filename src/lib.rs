@@ -36,8 +36,8 @@
 //!
 //! | Feature     | Crate               | Description                           |
 //! |-------------|---------------------|---------------------------------------|
-//! | `database`  | `toxi-db`           | ORM with relationships & migrations   |
-//! | `auth`      | `toxi-auth`         | JWT, OAuth2, RBAC, 2FA, API keys      |
+//! | `database`  | `toxi-db`           | ORM with relationships & migrations, and auth's RBAC and API keys |
+//! | `auth`      | `toxi-auth`         | JWT, sessions, OAuth2, 2FA, hashing   |
 //! | `queue`     | `toxi-queue`        | Background job orchestration          |
 //! | `cache`     | `toxi-cache`        | In-memory and Redis caching           |
 //! | `realtime`  | `toxi-realtime`     | WebSocket and SSE                     |
