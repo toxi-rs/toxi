@@ -15,5 +15,10 @@ jobs:
           channel: stable
       - name: Check all targets
         run: cargo check --all-targets
+      # `full` is the line the migration guide tells everyone to take, and
+      # default-feature CI never compiles it. 3.2.1 shipped a `full` that did
+      # not build; so did 4.0.0 before release, through toxi-graphql.
+      - name: Check the full feature set
+        run: cargo check --all-targets --features full
       - name: Run tests
         run: cargo test
