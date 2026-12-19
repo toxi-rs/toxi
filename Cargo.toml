@@ -25,12 +25,12 @@ toxi-config = { version = "4" }
 # Optional features
 toxi-db = { version = "4", optional = true }
 toxi-auth = { version = "4", optional = true, default-features = false }
-toxi-security = { version = "3", optional = true }
+toxi-security = { version = "4", optional = true }
 toxi-queue = { version = "4", optional = true }
-toxi-cache = { version = "3", optional = true }
-toxi-realtime = { version = "3", optional = true }
+toxi-cache = { version = "4", optional = true }
+toxi-realtime = { version = "4", optional = true }
 toxi-template = { version = "4", optional = true }
-toxi-mail = { version = "3", optional = true }
+toxi-mail = { version = "4", optional = true }
 toxi-storage = { version = "4", optional = true, default-features = false }
 toxi-macros = { version = "4", optional = true }
 toxi-utils = { version = "4", optional = true }
