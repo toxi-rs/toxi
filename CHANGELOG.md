@@ -8,12 +8,14 @@ which remains the full documentation hub.
 
 ### Added
 
+- `ws` feature, passing `toxi-core/ws` through: `WebSocketUpgrade::on_upgrade_socket` hands a handler a socket that batches a pipelined client's frames behind `recv` and `send`.
 - `openapi` feature. `toxi-openapi` was an optional dependency that no feature enabled and nothing re-exported, so a crate we publish could not be reached through the facade at all. `toxi::openapi` now, with `OpenApiSpec`, `OpenApiBuilder` and `ToSchema` in the prelude, and it is in `full`.
 
 ### Changed
 
 - **Breaking:** `default` is `database`, `auth`, `templates`, `utils`. `queue`, `cache`, `realtime`, `mail`, `storage`, `graphql`, `plugin` and `security` are opt-in. `features = ["full"]` gets the old surface back, plus `openapi`. It does not turn on `http3`, which does not build everywhere.
 - **Breaking:** `auth` no longer brings OAuth2 or the Redis session store. Add `auth-oauth2` and `auth-redis`.
+- **Breaking:** `auth` no longer implies `database`. With both, which is the default, nothing changes. With `auth` alone you get JWT, sessions, OAuth2 and password hashing, and no ORM is compiled. The parts that read a database, `AuthorizationService`, the role and permission guards, `ApiKey` and the `security` token stores, come with `database`.
 - **Breaking:** `storage` is local files only. S3 is `storage-s3`.
 - **Breaking:** tower-http is down to `cors`, so `middleware::tower_http::*` and `prelude::CompressionLayer` need `tower-http-full`.
 - **Breaking:** `db::sqlx` has no `query!`, `query_as!` or `migrate!`. Use `sqlx-full`.

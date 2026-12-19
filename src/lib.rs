@@ -60,6 +60,47 @@
 //!
 //! `full` does not turn on `http3`, which does not build everywhere.
 //!
+//! ## Bring your own everything
+//!
+//! Batteries included means batteries removable. Nothing in the request
+//! path, the extractors, the router or the error type knows what
+//! `toxi-db` is, so any data layer works, named here or not.
+//!
+//! ```toml
+//! # HTTP, routing and extractors. No ORM, no auth, no templates.
+//! toxi = { version = "4", default-features = false }
+//!
+//! # Auth without the ORM: JWT, sessions, OAuth2, password hashing.
+//! toxi = { version = "4", default-features = false, features = ["auth"] }
+//!
+//! # Or skip the facade and take the one crate.
+//! toxi-core = "4"
+//! ```
+//!
+//! Handlers decide their own error type:
+//!
+//! ```rust,ignore
+//! use toxi::prelude::*;
+//!
+//! // cannot fail
+//! async fn health() -> Response {
+//!     Response::json_val(json!({"status": "ok"}))
+//! }
+//!
+//! // your error, your status, via `impl From<MyError> for toxi::Error`
+//! async fn show() -> Result<Response, MyError> { ... }
+//!
+//! // anything at all, and `?` just works on it
+//! async fn list(State(pool): State<MyPool>) -> AnyResult<Response> {
+//!     let rows = some_orm::all(&pool).await?;
+//!     Ok(Response::json(rows))
+//! }
+//! ```
+//!
+//! `AnyResult` answers 500. To pick the status for an error Toxi has no
+//! variant for, use `Error::with_status(StatusCode::CONFLICT, err)`, which
+//! keeps the source error in the chain.
+//!
 //! ## Modular by Design
 //!
 //! Each crate in the Toxi ecosystem can be used independently:
@@ -191,7 +232,7 @@ pub mod prelude {
     /// `Error`, `Result`, `Request`, `Response`, extractors, and more.
     pub use toxi_core::{
         Application, Router, Server, Handler, IntoHandler, handler_fn,
-        Error, Result,
+        Error, Result, AnyError, AnyResult,
         Request, Response,
         StatusCode, mpsc, BodyExt,
         ListenAddr, Params, ParamValue,

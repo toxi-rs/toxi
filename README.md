@@ -1,29 +1,14 @@
 # toxi
 
-The Toxi web framework in one crate. Routing, ORM, auth, templates,
-WebSockets, queues, cache, storage and mail. Each piece also lives in its
-own crate if you want less.
-
-Default is lean. It gives you routing, the ORM, auth, templates and the
-helpers, and nothing else:
+A web framework for Rust. Routing, an ORM over hand-written SQL that runs on
+SQLite, PostgreSQL and MySQL, auth, templates, WebSockets, jobs, cache,
+storage and mail, in one crate. Each piece is also its own crate if you want
+less.
 
 ```toml
 [dependencies]
 toxi = "4"
 ```
-
-Everything, which is what 3.x gave you, and the one line most people
-upgrading want:
-
-```toml
-[dependencies]
-toxi = { version = "4", features = ["full"] }
-```
-
-Coming from 3.x, read the migration guide first:
-<https://rust-toxi.dev/docs/4.0.0/migration>. Queue, cache, realtime,
-mail, storage, graphql, plugin and security left `default` in 4.0.0, so
-`toxi = "4"` on its own will not compile 3.x code that used them.
 
 ```rust
 use toxi::prelude::*;
@@ -40,8 +25,80 @@ async fn main() -> Result<()> {
 }
 ```
 
-Crates: `toxi-core`, `toxi-db`, `toxi-auth`, `toxi-realtime`,
-`toxi-queue`, `toxi-cache`, `toxi-storage`, `toxi-template`,
-`toxi-openapi`, `toxi-graphql`, `toxi-middleware`, `toxi-security`,
-`toxi-utils`, `toxi-plugin`, `toxi-macros`, `toxi-cli`, `toxi-config`,
-`toxi-testing`, `toxi-mail`.
+## Read this before upgrading from 3.x
+
+`default` is lean in 4.0.0. It is `database`, `auth`, `templates` and
+`utils`, and nothing else. Queue, cache, realtime, mail, storage, graphql,
+plugin and security all left it, so `toxi = "4"` on its own will not compile
+3.x code that used them.
+
+One line puts the old surface back:
+
+```toml
+[dependencies]
+toxi = { version = "4", features = ["full"] }
+```
+
+Three more things moved behind features of their own, and `full` includes
+all of them:
+
+- OAuth2 is `auth-oauth2` and the Redis session store is `auth-redis`.
+  `auth` alone no longer brings either.
+- S3 is `storage-s3`. `storage` is local disk only.
+- tower-http is cut back to `cors`, so `middleware::tower_http::*` and
+  `prelude::CompressionLayer` need `tower-http-full`. `Compress` and
+  `CompressLayer`, the ones that actually wrap a Toxi handler, are not
+  affected and are the better choice anyway.
+- `sqlx::query!`, `query_as!` and `migrate!` through `toxi::db::sqlx` need
+  `sqlx-full`. Compile-time SQL checking is the most expensive part of sqlx
+  to build and the framework does not use it.
+
+Two signatures changed. `QueryBuilder::build()` returns a `Result`, because
+a rejected identifier used to disappear from the statement instead of
+failing. `RequireRole::check` and `RequirePermission::check` return
+`Granted` rather than `bool`, so the answer cannot be thrown away by a `?`.
+
+`grpc` on toxi-core is new and off by default. `http3` works properly for
+the first time in 4.0.0 and is deliberately not in `full`, because quinn and
+h3 dominate a cold build.
+
+The full list is in
+[BREAKING-4.0.0.md](https://github.com/toxi-rs/toxi/blob/main/BREAKING-4.0.0.md),
+and the sub-crate changelogs carry the security fixes behind this release.
+
+## Features
+
+| feature | gives you |
+|---|---|
+| `database` | toxi-db and the `Model` derive. Default |
+| `auth` | toxi-auth. Default |
+| `auth-oauth2` | the OAuth2 client and provider |
+| `auth-redis` | `RedisSessionStore`, `SessionManager::new_redis` |
+| `templates` | toxi-template. Default |
+| `utils` | toxi-utils. Default |
+| `queue` | toxi-queue |
+| `cache` | toxi-cache |
+| `realtime` | toxi-realtime |
+| `mail` | toxi-mail |
+| `storage` | toxi-storage, local disk |
+| `storage-s3` | the S3 backend as well |
+| `graphql` | toxi-graphql |
+| `plugin` | toxi-plugin |
+| `openapi` | toxi-openapi |
+| `security` | toxi-security |
+| `tower-http-full` | every tower-http layer, `CompressionLayer` |
+| `sqlx-full` | `query!`, `query_as!`, `migrate!` |
+| `http3` | HTTP/3 over QUIC. Not in `full` |
+| `full` | everything above except `http3` |
+| `minimal` | nothing. An empty marker, so pair it with `default-features = false` for the server, the router and config and no more |
+
+## The crates
+
+`toxi-core`, `toxi-db`, `toxi-auth`, `toxi-middleware`, `toxi-config`,
+`toxi-macros`, `toxi-utils`, `toxi-template`, `toxi-realtime`, `toxi-queue`,
+`toxi-cache`, `toxi-storage`, `toxi-mail`, `toxi-openapi`, `toxi-graphql`,
+`toxi-plugin`, `toxi-security`, `toxi-testing`, `toxi-cli`.
+
+[Docs](https://rust-toxi.dev/docs/toxi) ·
+[Repo](https://github.com/toxi-rs/toxi) ·
+[Changelog](https://github.com/toxi-rs/toxi/blob/main/CHANGELOG.md)

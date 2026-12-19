@@ -1,0 +1,405 @@
+# Breaking and behaviour changes for 4.0.0
+
+Everything here is on main and unreleased. Anything a user could notice goes in
+this list, including behaviour changes that still compile.
+
+4.0.0 is a major release and it breaks on purpose. There are two sets of
+changes: the security and correctness cycle, and the dependency cut that moved
+optional weight behind features. 3.x keeps working. Nothing here is backported.
+
+## The one line answer
+
+```toml
+# 3.x
+toxi = "3"
+
+# 4.0.0, roughly the old surface
+toxi = { version = "4", features = ["full"] }
+```
+
+`full` turns on every optional crate, the OAuth2 and Redis parts of auth, the S3
+backend, every tower-http layer and the sqlx macros. If that is what you want,
+you are done, and the rest of this file is for people taking the lean build.
+
+The cut takes real weight out of a default build: fewer crates to compile, less
+peak memory and a smaller target directory. The figures measured during the work
+are not reproducible from this tree, so they are not quoted here.
+
+## Bring your own everything
+
+Batteries included means batteries removable. Nothing in the request path,
+the extractors, the middleware, the router or the error type knows what
+toxi-db is, and a handler can now carry an error from a library Toxi has
+never heard of.
+
+```toml
+# HTTP, routing and extractors. No ORM, no auth, no templates.
+toxi = { version = "4", default-features = false }
+
+# Auth without the ORM: JWT, sessions, OAuth2, password hashing.
+toxi = { version = "4", default-features = false, features = ["auth"] }
+```
+
+### A handler's error type
+
+```rust
+// 3.x: every handler returned the framework's error, and `?` on a
+// sqlx, diesel or sea-orm error did not compile. You wrote this:
+async fn show(State(pool): State<SqlitePool>) -> Result<Response> {
+    let row = sqlx::query_as("select ...").fetch_one(&pool).await
+        .map_err(Error::internal)?;
+    Ok(Response::json(row))
+}
+
+// 4.0.0: three ways, pick one.
+
+// your own error type, straight out of the handler
+async fn show(State(pool): State<SqlitePool>) -> Result<Response, MyError> { ... }
+
+// any error at all, and `?` works with no From impl anywhere
+async fn show(State(pool): State<SqlitePool>) -> AnyResult<Response> {
+    let row = sqlx::query_as("select ...").fetch_one(&pool).await?;
+    Ok(Response::json(row))
+}
+
+// a handler that cannot fail returns the response
+async fn health() -> Response {
+    Response::json_val(json!({"status": "ok"}))
+}
+```
+
+`Result<Response, E>` works for any `E: Into<Error>`, so
+`impl From<MyError> for toxi::Error` is all a domain error type needs, and
+it chooses its own status. `AnyResult<Response>` needs nothing at all and
+answers 500; a Toxi `Error` put through it keeps its own status, so
+`Err(Error::NotFound(..))?` is still a 404. For a foreign error that should
+not be a 500, `Error::with_status(StatusCode::CONFLICT, err)` picks the
+status and keeps the source in the chain.
+
+### Auth without the ORM
+
+```toml
+# 3.x and early 4.0.0: `auth` implied `database` on the facade, and
+# toxi-auth depended on toxi-db unconditionally.
+toxi = { version = "4", features = ["auth"] }   # compiled toxi-db too
+
+# 4.0.0
+toxi = { version = "4", default-features = false, features = ["auth"] }
+```
+
+Without `database`, toxi-auth gives you JWT, sessions (in memory and
+Redis), OAuth2, Argon2 hashing, the `Role` and `Permission` types and the
+TOTP maths. What it does not give you is the parts that read a toxi-db
+database: `AuthorizationService`, `RequireRole`, `RequirePermission`,
+`ApiKey`, `ApiKeyMiddleware`, the token stores in `security`, and
+`Role::permissions` / `Role::has_permission`. `toxi = { version = "4" }`
+is unchanged: `database` turns toxi-auth's `database` back on.
+
+Using toxi-auth directly, the feature is on by default, so only a lean
+build has to say anything:
+
+```toml
+toxi-auth = { version = "4", default-features = false, features = ["redis", "oauth2"] }
+```
+
+## Features you now have to ask for
+
+| what you used | 3.x | 4.0.0 |
+|---|---|---|
+| queue, cache, realtime, mail, storage, graphql, plugin, security | in `default` | opt in, or `full` |
+| OAuth2 client and provider | `auth` | `auth-oauth2` |
+| `RedisSessionStore`, `SessionManager::new_redis` | `auth` | `auth-redis` |
+| S3 storage backend | `storage` | `storage-s3` |
+| tower-http layers past `cors`, `prelude::CompressionLayer` | always | `tower-http-full` |
+| `sqlx::query!`, `query_as!`, `migrate!` | always | `sqlx-full` |
+| `RateLimiter::with_db` | always | `database` on the facade, `db-rate-limit` on toxi-middleware |
+
+### Default feature set
+
+```toml
+# 3.x: default was full
+toxi = "3"
+
+# 4.0.0: default is database, auth, templates, utils
+toxi = { version = "4", features = ["queue", "cache", "realtime"] }
+```
+
+### OAuth2 and Redis sessions
+
+```toml
+# 3.x
+toxi = { version = "3", features = ["auth"] }
+
+# 4.0.0
+toxi = { version = "4", features = ["auth", "auth-oauth2", "auth-redis"] }
+```
+
+Using toxi-auth directly:
+
+```toml
+# 3.x
+toxi-auth = "3"
+
+# 4.0.0, both features are on by default here, so this is only for the lean build
+toxi-auth = { version = "4", default-features = false }
+```
+
+### S3 storage
+
+```toml
+# 3.x, s3 was a default feature
+toxi-storage = "3"
+
+# 4.0.0
+toxi-storage = { version = "4", features = ["s3"] }
+```
+
+Through the facade, `storage` becomes `storage-s3`.
+
+### tower-http layers and CompressionLayer
+
+```toml
+# 3.x
+toxi = { version = "3", features = ["full"] }
+
+# 4.0.0
+toxi = { version = "4", features = ["tower-http-full"] }
+```
+
+`toxi::prelude::CompressionLayer` and `toxi::middleware::tower_http::*` are
+behind that feature. `Compress` and `CompressLayer`, which are the ones that
+actually wrap a Toxi handler, are not, and they are the better choice.
+
+### sqlx macros
+
+```toml
+# 3.x
+toxi = { version = "3", features = ["database"] }
+
+# 4.0.0
+toxi = { version = "4", features = ["sqlx-full"] }
+```
+
+Compile time SQL checking is the most expensive part of sqlx to build, which is
+why it is opt in now. Nothing changes for `toxi_db::query` and the `_sql`
+methods, which is how the framework itself talks to the database.
+
+### RateLimiter::with_db
+
+```toml
+# 3.x
+toxi-middleware = "3"
+
+# 4.0.0, on by default here, so this is only if you turned defaults off
+toxi-middleware = { version = "4", features = ["db-rate-limit"] }
+```
+
+Through the facade it comes with `database`, which is on by default.
+
+## Will not compile
+
+| what | crate | why |
+|---|---|---|
+| `QueryBuilder::build()` returns `Result<String, OrmError>` | toxi-db | identifiers are checked, and dropping a rejected clause would silently widen the query |
+| `escape_sql_literal` takes a `DatabaseType` | toxi-db | internal, listed for completeness |
+| `Body` is a concrete enum, not `BoxBody` | toxi-core | carried over from 3.2.0 |
+| `RedisSessionStore` and `SessionManager::new_redis` are behind `redis` | toxi-auth | the facade asks for it with `auth-redis` |
+| the `oauth2` module is behind `oauth2` | toxi-auth | the facade asks for it with `auth-oauth2` |
+| `RateLimiter::with_db` is behind `db-rate-limit` | toxi-middleware | on by default on the crate, comes with `database` on the facade |
+| `CompressionLayer` is behind `tower-http-full` | toxi-middleware, toxi | `Compress` is unaffected |
+| `sqlx::query!`, `query_as!`, `migrate!` through `toxi_db::sqlx` are behind `sqlx-full` | toxi-db, toxi | |
+| `S3Storage` and the `s3` module are behind `s3` | toxi-storage | `storage-s3` on the facade |
+| a closure handler with a bare `Ok(..)` and no declared return type | toxi-core | the handler output is generic now, so the error type no longer infers |
+| `AuthorizationService`, `RequireRole`, `RequirePermission`, `ApiKey`, `ApiKeyMiddleware`, the `security` token stores and `Role::permissions` are behind `database` | toxi-auth | on by default on the crate, and `database` on the facade turns it on |
+| `SecurityError` has a new `WeakKey` variant | toxi-security | only an exhaustive `match` on the enum. Add an arm or a `_` |
+
+Fix for `QueryBuilder`:
+
+```rust
+// 3.x
+let sql = qb.select(&["id", "name"]).where_eq("id", "1").build();
+
+// 4.0.0
+let sql = qb.select(&["id", "name"]).where_eq("id", "1").build()?;
+```
+
+A rejected identifier is now an error rather than a clause that quietly
+disappears from the statement.
+
+Fix for a closure handler:
+
+```rust
+// 3.x
+router.get("/", || async { Ok(Response::text("hi")) });
+
+// 4.0.0
+router.get("/", || async { Response::text("hi") });
+```
+
+A handler that cannot fail no longer has to pretend it can.
+
+## The sanitizer in toxi-security
+
+`sanitize_html` and `strip_tags` keep their signatures and change their
+output. Both now run on [`ammonia`](https://docs.rs/ammonia), which parses
+with html5ever the way a browser does. The hand written passes they replace
+were bypassable by 17 of a 20 payload corpus, and on four of those inputs
+they assembled a working payload out of markup that a browser treats as
+inert. The changelog in the crate lists what an attacker could do.
+
+```rust
+// 3.x, inputs that are inert in a browser
+sanitize_html(r#"<img src=x onerronclick="x"or=alert(1)>"#);
+// "<img src=x onerror=alert(1)>"
+sanitize_html(r#"<a href="javascrjavascript:ipt:alert(1)">x</a>"#);
+// "<a href=\"javascript:alert(1)\">x</a>"
+
+// 4.0.0
+sanitize_html(r#"<img src=x onerronclick="x"or=alert(1)>"#);
+// "<img src=\"x\">"
+sanitize_html(r#"<a href="javascrjavascript:ipt:alert(1)">x</a>"#);
+// "<a rel=\"noopener noreferrer\">x</a>"
+```
+
+The allowlist is the other visible change. 3.x removed six tags by name and
+kept everything it did not recognise; 4.0.0 keeps a named list and drops the
+rest, so markup that used to survive may not.
+
+```rust
+// 3.x kept the tag and the handler
+sanitize_html(r#"<marquee ontoggle="x">hi</marquee>"#);
+// "<marquee ontoggle=\"x\">hi</marquee>"
+
+// 4.0.0 keeps the words
+// "hi"
+```
+
+What survives: common formatting, lists, tables, headings, `div`, `span`,
+`img`, and `a` with http, https, mailto, tel and a short list of other non
+scripting schemes. Links come back with `rel="noopener noreferrer"`.
+Relative URLs pass through unchanged. There is no configuration; depend on
+`ammonia` directly if you need a different list.
+
+`strip_tags` returns an escaped HTML fragment rather than raw text, and drops
+the text inside `<script>` and `<style>` along with the tag.
+
+```rust
+// 3.x
+strip_tags(r#"<b c=">" onerror="alert(1)" d=">"#);
+// "\" onerror=\"alert(1)\" d=\""   <- a live handler once it lands in an attribute
+strip_tags("<script>alert(1)</script>hello");
+// "alert(1)hello"
+
+// 4.0.0
+// ""
+// "hello"
+```
+
+## Compiles, behaves differently
+
+| what | crate | who notices |
+|---|---|---|
+| `Model::restore` default returns an error | toxi-db | hand written `Model` impls. The default previously ran SQL that matched nothing and returned `Ok`. The derive overrides it, so most people see nothing |
+| `filter_in(col, [])` emits `1 = 0` | toxi-db | previously `IN ()`: a no match on SQLite, a syntax error on PostgreSQL and MySQL |
+| `Pagination::from_page` clamps `per_page` to 1000 and errors on overflow | toxi-db | a request for more than 1000 per page now gets 1000 |
+| the `Model` derive emits `?` placeholders | toxi-macros | nobody, unless you read the generated SQL. It is what makes the derive work on MySQL |
+| API keys are header only | toxi-auth | anyone passing a key in the query string. `allow_query_param()` restores it |
+| sessions are stored keyed by hash | toxi-auth | existing sessions stop resolving. `RedisSessionStore::with_legacy_lookup` migrates them |
+| `check()` on the authorization guards is `#[must_use]` | toxi-auth | warns where the answer is discarded. Use `require()` |
+| a TOTP code cannot be reused within its step | toxi-auth | anyone who submitted the same code twice on purpose |
+| the metrics registry stops at 1024 keys | toxi-utils | high cardinality dashboards. The rest count under `<other>` |
+| the rate limiter sweeps its shards | toxi-middleware | nobody, the counts are the same |
+| `with_cors` applies on HTTP/1.1 | toxi-core | CORS headers now appear where they silently did not |
+| `with_body_limit` is enforced | toxi-core | oversized requests get 413 instead of being read in full |
+| HTTP/2 windows are 256 KiB per stream, 1 MiB per connection | toxi-core | on all three h2 paths now. Measured at no difference to idle memory (PERF-MEASURED.md item 3): windows are flow-control credit, not buffers. It matters only for peers pushing data into stalled streams |
+| a TLS listener advertises the ALPN it actually serves | toxi-core | `Http2` listeners advertised none and could not negotiate h2, so clients fell back to HTTP/1.1. `Http1` gets `http/1.1`, `Http2` gets `h2`, `Auto` gets both |
+| `adaptive_window` is on for cleartext `Auto` and off for cleartext `Http2` | toxi-core | a deliberate split: upstream h2 deadlocks with it over TLS and it measured slower there, while it measured good on cleartext |
+| the TLS listener survives `accept()` errors | toxi-core | a server under fd pressure used to stop serving TLS while looking healthy |
+| `SecureServer` takes the hardening `Server` already had | toxi-core | a TLS listener now has a 10 MB body limit, a 75 second request head timeout, a 32 KiB read buffer cap and h2 windows. It had none of them, so it was open to slowloris and unbounded bodies |
+| `sanitize_html` and `strip_tags` run on ammonia | toxi-security | anyone rendering user submitted HTML. Output changes for both, see the section above. 3.x was bypassable |
+| `AesKey::from_bytes` refuses an all zero key | toxi-security | anyone whose key came from an unset environment variable, which is the only way to get one. `SecurityError::WeakKey` |
+| `random_range` panics on an empty range | toxi-security | callers passing `min == max` or inverted bounds. It used to return `min`, so a caller picking jitter or an index got a constant and never knew |
+| `try_random_range(n, n)` is `Err` | toxi-security | the same callers. `n..n` is empty and returning `n` was outside the documented range |
+| `secure_token` panics below 16 bytes | toxi-security | anyone asking for a token too short to be unguessable. The argument is nearly always a literal, so it fails on the first call |
+| `InvalidRange`'s message reads `5..5 is empty` | toxi-security | anyone matching on the error text |
+| SMTP runs on rustls, not OpenSSL | toxi-mail | no OpenSSL needed to build; a server offering only ciphers rustls refuses will now fail the handshake |
+| `Result<T>` is `Result<T, E = Error>` | toxi-core | nobody writing `Result<Response>`. It stops the prelude's alias shadowing `std::result::Result` for third-party derive macros in the same module |
+| handlers may return `Response`, or `Result<Response, E>` for any `E: Into<Error>` | toxi-core | nothing that compiled before, except the inference case in the table above |
+| toxi-testing no longer depends on toxi-db | toxi-testing | nobody. It never used it, and it was compiling sqlx into every test build |
+| HTTP/3 works | toxi-core | behind the `http3` feature, which is not in `default` or `full`. It previously served streams one at a time, dropped request bodies and response trailers, and advertised no ALPN, so no client could reach it. Correct and fast now, but not feature complete: one UDP socket with no SO_REUSEPORT fan out, no graceful shutdown or GOAWAY, no h3spec coverage, no 0-RTT or datagrams |
+
+## Requests that used to be served and are now refused
+
+All HTTP/1.1, all 400, all in toxi-core.
+
+- An absolute-form target whose authority disagrees with `Host`
+- `Transfer-Encoding` split across lines where `chunked` is not last overall
+- A chunk size with a leading `+` or surrounding whitespace
+- A chunk extension longer than the line budget
+- `TRACE` carrying a body
+- `CONNECT`
+- `*` as a target for any method but `OPTIONS`
+- Missing or repeated `Host`
+- Trailers past 8 KiB
+
+A handler's own `Content-Length` is also dropped and recomputed, except on
+HEAD. A handler that set one that did not match its body was splitting the
+response.
+
+## Versions
+
+All twenty crates are at 4.0.0, and the facade depends on all of them with
+the range "4". One number for the whole family.
+
+Not all of them changed. toxi-mail moved lettre from native-tls to rustls, so
+the crate no longer needs OpenSSL to build, but nothing about its API moved.
+toxi-cache and toxi-realtime carry no functional change at all and take the
+version only so the family sits on one line.
+
+toxi-security is no longer in that group. It was audited late in the cycle
+and the sanitizer turned out to be bypassable, so it has the largest set of
+behaviour changes of any crate here. They are listed above.
+
+That is a change of plan from earlier in this cycle, when those four were going
+to stay on 3.x on the grounds that a bump would make every user update for
+nothing. The cost of the version line not matching turned out to be worse than
+the cost of the extra updates.
+
+## Publish order
+
+Nothing in the 4 series is on crates.io yet and every requirement inside the
+family is a caret range, so `cargo publish` verifies each crate against what
+is already up there. The order is forced. Publish in this order, waiting for each
+to appear on the index before starting the next:
+
+1. toxi-config
+2. toxi-utils
+3. toxi-macros, with `--no-verify` (see the snag below, it cannot verify yet)
+4. toxi-core
+5. toxi-db, then re-run `cargo test` in toxi-macros against the published toxi-db to get the check back that `--no-verify` skipped
+6. toxi-mail, toxi-cache, toxi-realtime, toxi-security (independent of
+   toxi-core and toxi-db, so they can go any time before step 9)
+7. toxi-auth, toxi-middleware, toxi-storage, toxi-queue, toxi-plugin,
+   toxi-openapi, toxi-template, toxi-graphql, toxi-testing
+8. toxi-cli
+9. toxi
+
+Anything out of order fails verification, because the dependency it needs is
+not published yet. All twenty go out in this release: the facade now asks for
+every one of them with the range "4", so a crate left unpublished blocks the
+facade at step 9.
+
+One snag at step 3. toxi-macros carries `toxi-db = "4"` as a dev-dependency,
+for the two trybuild cases that derive `Model`, and toxi-db depends on
+toxi-macros for real. Cargo allows that cycle in a workspace, but publishing
+resolves dev-dependencies too, so toxi-macros cannot verify against a registry
+where toxi-db 4.0.0 does not exist yet, and toxi-db cannot go first. Publish
+toxi-macros with `--no-verify` to break the cycle, then toxi-db, then run
+`cargo test` on toxi-macros from the published versions to get the check back.
+The alternative is dropping the two `pass_table_*` cases so the dev-dependency
+goes away, which costs real coverage.
+
+toxi-openapi deserves a line of its own: 3.1.1 did not compile against
+toxi-core 3.2.x at all. Anyone on both got `error[E0308]` out of
+`json_bytes_response`. 4.0.0 is the first version of it that builds against a
+current toxi-core.
