@@ -6,7 +6,7 @@ Build real-time applications with WebSockets in Toxi.
 
 ```toml
 [dependencies]
-toxi = { version = "3.1", features = ["realtime"] }
+toxi = { version = "4", features = ["realtime"] }
 ```
 
 ## Quick Start

@@ -22,7 +22,7 @@ Add Toxi to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-toxi = "3.0"
+toxi = "4"
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
 ```
@@ -198,15 +198,15 @@ Use only what you need:
 ```toml
 # Full framework (default)
 [dependencies]
-toxi = "3.0"
+toxi = "4"
 
 # Minimal (HTTP only)
 [dependencies]
-toxi = { version = "3.1", default-features = false }
+toxi = { version = "4", default-features = false }
 
 # Custom features
 [dependencies]
-toxi = { version = "3.1", features = ["database", "auth", "queue"] }
+toxi = { version = "4", features = ["database", "auth", "queue"] }
 ```
 
 Available features:

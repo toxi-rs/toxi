@@ -24,7 +24,7 @@ Add Toxi to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-toxi = "3.0"
+toxi = "4"
 tokio = { version = "1", features = ["full"] }
 ```
 

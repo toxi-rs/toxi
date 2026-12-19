@@ -6,14 +6,14 @@ Complete guide to using the Toxi ORM for database operations.
 
 ```toml
 [dependencies]
-toxi = { version = "3.1", features = ["database"] }
+toxi = { version = "4", features = ["database"] }
 ```
 
 Or use the full framework:
 
 ```toml
 [dependencies]
-toxi = "3.0"  # Includes database features
+toxi = "4"  # Includes database features
 ```
 
 ## Setup

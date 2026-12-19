@@ -6,9 +6,9 @@ Build complete fullstack applications with server-side rendering, authentication
 
 ```toml
 [dependencies]
-toxi = { version = "3.1", features = ["full"] }
+toxi = { version = "4", features = ["full"] }
 # or specify features:
-toxi = { version = "3.1", features = ["database", "auth", "templates", "queue", "cache"] }
+toxi = { version = "4", features = ["database", "auth", "templates", "queue", "cache"] }
 ```
 
 ## Complete Example: Blog Application
