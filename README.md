@@ -25,6 +25,49 @@ async fn main() -> Result<()> {
 }
 ```
 
+## Bring your own everything
+
+Batteries included, batteries removable. Nothing in the request path, the
+extractors, the middleware, the router or the error type knows what
+`toxi-db` is, so any data layer works: sqlx, diesel, sea-orm, rbatis, a
+REST client, your own code, something that does not exist yet.
+
+```toml
+# HTTP, routing and extractors. No ORM, no auth, no templates.
+toxi = { version = "4", default-features = false }
+
+# Auth without the ORM: JWT, sessions, OAuth2, password hashing.
+toxi = { version = "4", default-features = false, features = ["auth"] }
+
+# Or skip the facade and take the one crate.
+toxi-core = "4"
+```
+
+A handler returns the response when it cannot fail, its own error type
+when it can, or `AnyResult<Response>` when it wants `?` to work on an
+error Toxi has never heard of:
+
+```rust
+async fn health() -> Response {
+    Response::json_val(json!({"status": "ok"}))
+}
+
+async fn show(State(pool): State<SqlitePool>) -> AnyResult<Response> {
+    let w: Widget = sqlx::query_as("select * from widgets where id = 1")
+        .fetch_one(&pool)
+        .await?;
+    Ok(Response::json(w))
+}
+```
+
+`AnyResult` answers 500. `Error::with_status(StatusCode::CONFLICT, err)`
+picks the status for a foreign error and keeps it in the source chain.
+For a domain error type, `impl From<MyError> for toxi::Error` and return
+`Result<Response, MyError>` instead.
+
+`toxi new <name> --type bare` scaffolds exactly this project: one
+`main.rs`, no ORM, no migrations directory, no prescribed layout.
+
 ## Read this before upgrading from 3.x
 
 `default` is lean in 4.0.0. It is `database`, `auth`, `templates` and
@@ -70,8 +113,8 @@ and the sub-crate changelogs carry the security fixes behind this release.
 
 | feature | gives you |
 |---|---|
-| `database` | toxi-db and the `Model` derive. Default |
-| `auth` | toxi-auth. Default |
+| `database` | toxi-db and the `Model` derive, and toxi-auth's roles, permissions and API keys. Default |
+| `auth` | toxi-auth: JWT, sessions, OAuth2, hashing. Default |
 | `auth-oauth2` | the OAuth2 client and provider |
 | `auth-redis` | `RedisSessionStore`, `SessionManager::new_redis` |
 | `templates` | toxi-template. Default |
