@@ -6,7 +6,7 @@ Each piece also lives in its own crate if you want less.
 
 ```toml
 [dependencies]
-toxi = "3"
+toxi = "4"
 ```
 
 ```rust

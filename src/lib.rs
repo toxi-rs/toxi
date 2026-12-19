@@ -2,7 +2,7 @@
 //!
 //! **Toxi** is a modular, batteries-included web framework for Rust.
 //! Built on `hyper` and `tokio`, it provides a complete stack for building
-//! production HTTP services — routing, ORM, authentication, real-time
+//! production HTTP services: routing, ORM, authentication, real-time
 //! communication, background jobs, caching, storage, templates, email,
 //! and OpenAPI generation.
 //!
@@ -10,7 +10,7 @@
 //!
 //! ```toml
 //! [dependencies]
-//! toxi = { version = "3.1.0", features = ["full"] }
+//! toxi = { version = "4", features = ["full"] }
 //! tokio = { version = "1", features = ["full"] }
 //! serde = { version = "1", features = ["derive"] }
 //! ```
@@ -43,12 +43,22 @@
 //! | `realtime`  | `toxi-realtime`     | WebSocket and SSE                     |
 //! | `templates` | `toxi-template`     | Server-side rendering                 |
 //! | `mail`      | `toxi-mail`         | SMTP email delivery                   |
-//! | `storage`   | `toxi-storage`      | Local and S3 file storage             |
+//! | `storage`   | `toxi-storage`      | Local file storage                    |
 //! | `security`  | `toxi-security`     | Crypto primitives                     |
 //! | `utils`     | `toxi-utils`        | String, date, validation helpers      |
 //! | `graphql`   | `toxi-graphql`      | GraphQL integration                   |
 //! | `plugin`    | `toxi-plugin`       | Plugin lifecycle hooks                |
-//! | `full`      | all of the above    | Every optional crate                  |
+//! | `auth-oauth2` | `toxi-auth`       | OAuth2 client and provider (HTTP client) |
+//! | `auth-redis`  | `toxi-auth`       | Redis session store                   |
+//! | `storage-s3`  | `toxi-storage`    | S3 backend (AWS SDK)                  |
+//! | `tower-http-full` | `tower-http`  | All tower-http layers                 |
+//! | `sqlx-full`   | `toxi-db`         | sqlx::query!, query_as!, migrate!     |
+//! | `full`      | all of the above    | Everything in this table              |
+//!
+//! `default` is `database`, `auth`, `templates` and `utils`.
+//!
+//! `full` does not turn on `http3`, which does not build everywhere, and it
+//! does not reach `toxi-openapi`, which no feature enables yet.
 //!
 //! ## Modular by Design
 //!
@@ -57,20 +67,20 @@
 //! ```toml
 //! # Minimal: just routing and HTTP
 //! [dependencies]
-//! toxi-core = "3.1.0"
+//! toxi-core = "4"
 //!
 //! # Add database when needed
 //! [dependencies]
-//! toxi-core = "3.1.0"
-//! toxi-db = "3.1.0"
+//! toxi-core = "4"
+//! toxi-db = "4"
 //! ```
 //!
 //! ## Key Concepts
 //!
-//! - **Extractors** — Typed data pulled from requests (`Json<T>`, `Path<T>`, `State<T>`, etc.)
-//! - **Handlers** — Async functions whose parameters are extractors
-//! - **Middleware** — Tower-compatible layers (CORS, logging, compression, rate limiting)
-//! - **HTTP/2** — First-class support via ALPN or `Server::with_http_version`
+//! - **Extractors**: Typed data pulled from requests (`Json<T>`, `Path<T>`, `State<T>`, etc.)
+//! - **Handlers**: Async functions whose parameters are extractors
+//! - **Middleware**: Tower-compatible layers (CORS, logging, compression, rate limiting)
+//! - **HTTP/2**: First-class support via ALPN or `Server::with_http_version`
 //!
 //! ## Learn More
 //!
@@ -96,7 +106,7 @@ pub use toxi_core::types::{ToxiRequest, ToxiResponse};
 
 // ── Macro re-exports ─────────────────────────────────────────────────
 
-/// Re-export `impl_handler_for_fn!` — extend handler arity beyond the
+/// Re-export `impl_handler_for_fn!`: extend handler arity beyond the
 /// built-in 12 extractors:
 ///
 /// ```rust,ignore
@@ -105,7 +115,7 @@ pub use toxi_core::types::{ToxiRequest, ToxiResponse};
 /// ```
 pub use toxi_core::impl_handler_for_fn;
 
-/// Re-export `json_response!` — create a JSON response from inline JSON:
+/// Re-export `json_response!`: create a JSON response from inline JSON:
 ///
 /// ```rust,ignore
 /// use toxi::prelude::*;
@@ -123,46 +133,46 @@ pub use toxi_core::json;
 // ── Optional crate re-exports (behind feature flags) ─────────────────
 
 #[cfg(feature = "database")]
-/// Re-export [`toxi_db`] as `db` — ORM with relationships, migrations,
+/// Re-export [`toxi_db`] as `db`: ORM with relationships, migrations,
 /// soft deletes, and eager loading.
 pub use toxi_db as db;
 
 #[cfg(feature = "auth")]
-/// Re-export [`toxi_auth`] as `auth` — JWT, OAuth2, RBAC, 2FA, and API keys.
+/// Re-export [`toxi_auth`] as `auth`: JWT, OAuth2, RBAC, 2FA, and API keys.
 pub use toxi_auth as auth;
 
 #[cfg(feature = "queue")]
-/// Re-export [`toxi_queue`] as `queue` — background job orchestration
+/// Re-export [`toxi_queue`] as `queue`: background job orchestration
 /// with Postgres and Redis backends.
 pub use toxi_queue as queue;
 
 #[cfg(feature = "cache")]
-/// Re-export [`toxi_cache`] as `cache` — in-memory and Redis caching.
+/// Re-export [`toxi_cache`] as `cache`: in-memory and Redis caching.
 pub use toxi_cache as cache;
 
 #[cfg(feature = "realtime")]
-/// Re-export [`toxi_realtime`] as `realtime` — WebSocket, SSE, and
+/// Re-export [`toxi_realtime`] as `realtime`: WebSocket, SSE, and
 /// event broadcasting.
 pub use toxi_realtime as realtime;
 
 #[cfg(feature = "templates")]
-/// Re-export [`toxi_template`] as `template` — server-side rendering.
+/// Re-export [`toxi_template`] as `template`: server-side rendering.
 pub use toxi_template as template;
 
 #[cfg(feature = "mail")]
-/// Re-export [`toxi_mail`] as `mail` — SMTP email delivery.
+/// Re-export [`toxi_mail`] as `mail`: SMTP email delivery.
 pub use toxi_mail as mail;
 
 #[cfg(feature = "storage")]
-/// Re-export [`toxi_storage`] as `storage` — local and S3 file storage.
+/// Re-export [`toxi_storage`] as `storage`: local and S3 file storage.
 pub use toxi_storage as storage;
 
 #[cfg(feature = "security")]
-/// Re-export [`toxi_security`] as `security` — cryptographic primitives.
+/// Re-export [`toxi_security`] as `security`: cryptographic primitives.
 pub use toxi_security as security;
 
 #[cfg(feature = "utils")]
-/// Re-export [`toxi_utils`] as `utils` — string, date, and validation helpers.
+/// Re-export [`toxi_utils`] as `utils`: string, date, and validation helpers.
 pub use toxi_utils as utils;
 
 // ── Prelude ──────────────────────────────────────────────────────────
@@ -188,12 +198,16 @@ pub mod prelude {
 
     // Middleware
     /// Middleware types: `ServiceBuilder`, `LoggerLayer`, `CorsLayer`,
-    /// `CompressionLayer`, `CacheLayer`, `MetricsLayer`.
+    /// `CacheLayer`, `MetricsLayer`.
     pub use toxi_middleware::{
-        ServiceBuilder, LoggerLayer, CorsLayer, CompressionLayer,
+        ServiceBuilder, LoggerLayer, CorsLayer,
         CacheLayer, CacheMiddleware, CacheConfig, CacheLayerBuilder,
         MetricsLayer,
     };
+
+    #[cfg(feature = "tower-http-full")]
+    /// tower-http's `CompressionLayer`, behind `tower-http-full`.
+    pub use toxi_middleware::CompressionLayer;
 
     // Config
     /// Application configuration loaded from `toxi.toml` or environment variables.
