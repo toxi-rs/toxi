@@ -61,6 +61,7 @@ full = [
     "storage-s3",
     "graphql",
     "plugin",
+    "openapi",
     "security",
     "utils",
     "tower-http-full",
@@ -89,6 +90,7 @@ security = ["dep:toxi-security"]
 utils = ["dep:toxi-utils"]
 graphql = ["dep:toxi-graphql"]
 plugin = ["dep:toxi-plugin"]
+openapi = ["dep:toxi-openapi"]
 
 # Minimal setup (just HTTP server and routing)
 minimal = []

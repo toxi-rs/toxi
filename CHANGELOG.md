@@ -1,20 +1,24 @@
 # Changelog: `toxi`
 
 Per-crate history extracted from the monolith changelog
-([meshackbahati/toxi](https://github.com/meshackbahati/toxi/blob/main/CHANGELOG.md)),
+([toxi-rs/toxi](https://github.com/toxi-rs/toxi/blob/main/CHANGELOG.md)),
 which remains the full documentation hub.
 
 ## 4.0.0 - 2026-12-18
 
+### Added
+
+- `openapi` feature. `toxi-openapi` was an optional dependency that no feature enabled and nothing re-exported, so a crate we publish could not be reached through the facade at all. `toxi::openapi` now, with `OpenApiSpec`, `OpenApiBuilder` and `ToSchema` in the prelude, and it is in `full`.
+
 ### Changed
 
-- **Breaking:** `default` is `database`, `auth`, `templates`, `utils`. `queue`, `cache`, `realtime`, `mail`, `storage`, `graphql`, `plugin` and `security` are opt-in. `features = ["full"]` gets roughly the old surface back.
+- **Breaking:** `default` is `database`, `auth`, `templates`, `utils`. `queue`, `cache`, `realtime`, `mail`, `storage`, `graphql`, `plugin` and `security` are opt-in. `features = ["full"]` gets the old surface back, plus `openapi`. It does not turn on `http3`, which does not build everywhere.
 - **Breaking:** `auth` no longer brings OAuth2 or the Redis session store. Add `auth-oauth2` and `auth-redis`.
 - **Breaking:** `storage` is local files only. S3 is `storage-s3`.
 - **Breaking:** tower-http is down to `cors`, so `middleware::tower_http::*` and `prelude::CompressionLayer` need `tower-http-full`.
 - **Breaking:** `db::sqlx` has no `query!`, `query_as!` or `migrate!`. Use `sqlx-full`.
 - Dropped the unused `chrono` dependency, and `tokio` moved to dev-dependencies.
-- Cold release build of the arena entry, 4 core laptop: 966s to 657s, peak RAM 1765MB to 839MB, 359 unique crates to 231, target dir 1.5GB to 860MB.
+- A default build compiles substantially fewer crates than 3.x, with correspondingly less peak memory, build time and target directory. The figures measured during the work are not reproducible from this tree, so they are not quoted.
 - See [BREAKING-4.0.0.md](https://github.com/toxi-rs/toxi/blob/main/BREAKING-4.0.0.md) for the migration, and the sub-crate changelogs for the security fixes behind this release.
 
 ## 3.2.2 - 2026-12-17

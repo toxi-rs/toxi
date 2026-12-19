@@ -48,6 +48,7 @@
 //! | `utils`     | `toxi-utils`        | String, date, validation helpers      |
 //! | `graphql`   | `toxi-graphql`      | GraphQL integration                   |
 //! | `plugin`    | `toxi-plugin`       | Plugin lifecycle hooks                |
+//! | `openapi`   | `toxi-openapi`      | OpenAPI spec generation               |
 //! | `auth-oauth2` | `toxi-auth`       | OAuth2 client and provider (HTTP client) |
 //! | `auth-redis`  | `toxi-auth`       | Redis session store                   |
 //! | `storage-s3`  | `toxi-storage`    | S3 backend (AWS SDK)                  |
@@ -57,8 +58,7 @@
 //!
 //! `default` is `database`, `auth`, `templates` and `utils`.
 //!
-//! `full` does not turn on `http3`, which does not build everywhere, and it
-//! does not reach `toxi-openapi`, which no feature enables yet.
+//! `full` does not turn on `http3`, which does not build everywhere.
 //!
 //! ## Modular by Design
 //!
@@ -175,6 +175,9 @@ pub use toxi_security as security;
 /// Re-export [`toxi_utils`] as `utils`: string, date, and validation helpers.
 pub use toxi_utils as utils;
 
+#[cfg(feature = "openapi")]
+pub use toxi_openapi as openapi;
+
 // ── Prelude ──────────────────────────────────────────────────────────
 
 /// Convenience re-exports for ergonomic imports.
@@ -267,6 +270,10 @@ pub mod prelude {
     pub use toxi_graphql::{GraphQLHandler, GraphQLSchema};
 
     // Plugin
+    #[cfg(feature = "openapi")]
+    /// OpenAPI spec building. The rest of the crate is at `toxi::openapi`.
+    pub use toxi_openapi::{OpenApiSpec, OpenApiBuilder, ToSchema};
+
     #[cfg(feature = "plugin")]
     /// Plugin manager, trait, and info types.
     pub use toxi_plugin::{PluginManager, Plugin, PluginInfo};

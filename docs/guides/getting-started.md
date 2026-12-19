@@ -264,5 +264,5 @@ cargo build
 ## Resources
 
 - [API Documentation](https://docs.rs/toxi)
-- [GitHub Repository](https://github.com/meshackbahati/toxi)
-- [Example Applications](https://github.com/meshackbahati/toxi/tree/main/examples)
+- [GitHub Repository](https://github.com/toxi-rs/toxi)
+- [Example Applications](https://github.com/toxi-rs/toxi/tree/main/examples)
