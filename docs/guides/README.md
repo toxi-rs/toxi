@@ -3,3 +3,5 @@
 </p>
 
 # Guides
+
+- [Bring your own everything](bring-your-own.md)

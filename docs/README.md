@@ -99,6 +99,7 @@ async fn api_spec(_req: Request) -> Result<Response> {
 
 Step-by-step guides for common tasks:
 
+- **[Bring your own everything](guides/bring-your-own.md)** - Use Toxi with sqlx, diesel, sea-orm or your own data layer, and no toxi-db
 - **[Building a Fullstack Application](guides/fullstack.md)** - Create a complete web app with Toxi
 - **[CLI Tool Usage](guides/cli.md)** - Master the Toxi command-line interface
 - **[Static File Serving](guides/static-files.md)** - Serve static assets efficiently
