@@ -1,13 +1,29 @@
 # toxi
 
-The full Toxi web framework in one crate. Routing, ORM, auth,
-templates, WebSockets, queues, cache, storage, mail, and OpenAPI docs.
-Each piece also lives in its own crate if you want less.
+The Toxi web framework in one crate. Routing, ORM, auth, templates,
+WebSockets, queues, cache, storage and mail. Each piece also lives in its
+own crate if you want less.
+
+Default is lean. It gives you routing, the ORM, auth, templates and the
+helpers, and nothing else:
 
 ```toml
 [dependencies]
 toxi = "4"
 ```
+
+Everything, which is what 3.x gave you, and the one line most people
+upgrading want:
+
+```toml
+[dependencies]
+toxi = { version = "4", features = ["full"] }
+```
+
+Coming from 3.x, read the migration guide first:
+<https://rust-toxi.dev/docs/4.0.0/migration>. Queue, cache, realtime,
+mail, storage, graphql, plugin and security left `default` in 4.0.0, so
+`toxi = "4"` on its own will not compile 3.x code that used them.
 
 ```rust
 use toxi::prelude::*;
