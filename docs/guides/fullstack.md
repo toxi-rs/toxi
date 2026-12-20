@@ -388,24 +388,25 @@ async fn main() -> Result<()> {
 }
 ```
 
-`CorsConfig` is also available on the router itself, which keeps the headers on
-every response including preflight:
+`Server::with_cors` puts the headers on every response, error responses and
+preflight included. Build the config with the `CorsConfig` builders rather
+than `permissive()` when you want specific origins, since the permissive
+default already holds `*`:
 
 ```rust
 use toxi::prelude::*;
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let mut router = Router::new().with_cors(
-        CorsConfig::permissive()
-            .allow_origin("https://example.com")
-            .allow_header("Content-Type")
-            .credentials(),
-    );
+    let cors = CorsConfig::restrictive()
+        .allow_origin("https://example.com")
+        .allow_header("Content-Type")
+        .credentials();
+
+    let mut router = Router::new();
     router.get("/api/health", || async { Response::text("ok") });
 
-    let addr: std::net::SocketAddr = "127.0.0.1:3000".parse().unwrap();
-    Server::new(router).listen(addr).await
+    Server::new(router).with_cors(cors).listen("127.0.0.1:3000").await
 }
 ```
 
@@ -473,6 +474,93 @@ Open `http://127.0.0.1:3000`, add a note, reload. Then the JSON route:
 curl localhost:3000/api/health
 # {"status":"ok"}
 ```
+
+## File uploads
+
+`multipart/form-data` needs the `multipart` feature, which is in `full`.
+
+```toml
+toxi = { version = "4", features = ["database", "auth", "templates", "multipart"] }
+```
+
+`Multipart` is an extractor. Fields arrive one at a time and a field's
+bytes arrive in chunks, so nothing holds the whole upload in memory
+unless the handler asks for it.
+
+```rust
+use toxi::multipart::Multipart;
+use toxi::prelude::*;
+
+async fn upload(mut form: Multipart) -> Result<Response> {
+    let mut caption = String::new();
+    let mut saved = Vec::new();
+
+    while let Some(field) = form.next_field().await? {
+        match field.name() {
+            // A small text field. `text` collects it, so it is bounded.
+            Some("caption") => caption = field.text().await?,
+            // Anything with a filename goes straight to disk.
+            _ if field.file_name().is_some() => {
+                let path = field.save_in("uploads").await?;
+                saved.push(path.display().to_string());
+            }
+            _ => {}
+        }
+    }
+
+    Ok(Response::json_val(json!({ "caption": caption, "files": saved })))
+}
+
+fn routes(router: &mut Router) {
+    router.post("/upload", upload);
+}
+```
+
+The matching form posts to it directly:
+
+```html
+<form method="post" action="/upload" enctype="multipart/form-data">
+  <input type="text" name="caption">
+  <input type="file" name="photo">
+  <button type="submit">Upload</button>
+</form>
+```
+
+`save_in` does not trust the name the client sent. It writes under
+`Field::safe_file_name`, which has no directory component, then checks
+the result is still inside the directory you named. `Field::file_name` is
+the raw client string, so treat it as display text and nothing else.
+
+Three bounds apply. `Server::with_body_limit` governs the whole request
+and is counted as the body streams, so it holds even for an upload that
+declares no length. On top of that, `Limits` bounds the number of fields
+(1000), the size of a collected text field (1 MiB) and the size of a file
+(32 MiB). Pass your own with `Multipart::from_body_with`:
+
+```rust
+use toxi::multipart::{Limits, Multipart};
+use toxi::prelude::*;
+
+async fn upload(mut req: Request) -> Result<Response> {
+    let limits = Limits {
+        max_fields: 8,
+        max_field_size: 16 * 1024,
+        max_file_size: 4 * 1024 * 1024,
+    };
+    let mut form = Multipart::from_body_with(&mut req, limits)?;
+
+    let mut count = 0;
+    while let Some(field) = form.next_field().await? {
+        let _ = field.bytes().await?;
+        count += 1;
+    }
+
+    Ok(Response::json_val(json!({ "fields": count })))
+}
+```
+
+`Field::chunk` is the way past the per-field bound, handing you the bytes
+as they arrive so you can forward them somewhere else.
 
 ## Before it goes public
 

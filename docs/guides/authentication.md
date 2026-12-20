@@ -373,8 +373,8 @@ End the prefix with `/`. A prefix of `/api` also catches `/apiary`. The
 same shape can branch on `req.method()`, which is how you let `OPTIONS`
 preflights through to an unguarded router.
 
-CORS is a server and router setting rather than a layer:
-`Server::with_cors` or `Router::with_cors`, both taking a `CorsConfig`.
+CORS is a server setting rather than a layer: `Server::with_cors` takes a
+`CorsConfig` and puts the headers on every response, preflight included.
 
 ## What lands on the request
 
