@@ -9,6 +9,7 @@ which remains the full documentation hub.
 ### Added
 
 - `ws` feature, passing `toxi-core/ws` through: `WebSocketUpgrade::on_upgrade_socket` hands a handler a socket that batches a pipelined client's frames behind `recv` and `send`.
+- `lambda` feature, passing `toxi-core/lambda` through: `toxi::serverless::serve` runs a `Router` as an AWS Lambda custom runtime, and `toxi::serverless::serve_events` runs a closure against the triggers that carry no HTTP.
 - `openapi` feature. `toxi-openapi` was an optional dependency that no feature enabled and nothing re-exported, so a crate we publish could not be reached through the facade at all. `toxi::openapi` now, with `OpenApiSpec`, `OpenApiBuilder` and `ToSchema` in the prelude, and it is in `full`.
 
 ### Changed
