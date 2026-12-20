@@ -215,6 +215,10 @@ Through the facade it comes with `database`, which is on by default.
 | `WebSocketConnection::new` returns `(Self, Subscription)` | toxi-realtime | it returned `(Self, broadcast::Receiver<Message>)`. See below |
 | `WebSocketError` has a new `Closed` variant | toxi-realtime | only an exhaustive `match`. Add an arm or a `_` |
 | `render_ignition_error` is gone | toxi-core | the HTML error page it rendered is no longer served, on any path |
+| `Router::with_cors` is gone | toxi-core | it set a field nothing read, so CORS was configured and no headers appeared. Move the call to `Server::with_cors` or `SecureServer::with_cors`, which also reach error responses |
+| `impl_handler_for_fn!` is no longer exported | toxi-core | it could never be used from another crate: the impl it writes has an uncovered type parameter in the self position, so the orphan rule refuses it (E0210). Past twelve extractors, bundle some into one `FromRequest` type |
+| `two_factor::generate_provisioning_uri` returns `Result<String>` | toxi-auth | a secret that is not the one `generate_secret` issues cannot produce a working URI, so it is an error rather than a string nobody can use |
+| the relation methods return `OrmResult` | toxi-macros | `#[has_many]` and `#[has_one]` generated code that did not compile at all, so nothing can have been relying on the old signature. The eager halves moved too, so both halves of a relation share one error type |
 
 Fix for `QueryBuilder`:
 
@@ -363,6 +367,9 @@ strip_tags("<script>alert(1)</script>hello");
 | `max_connections` on `DbPool` is the total | toxi-db | a pool configured for 10 opened 20 against the server, the generic pool and the concrete one at 10 each. It opens 10 now, split between them, so an application that was relying on the doubled ceiling has half the connections it had |
 | static files carry validators and serve ranges | toxi-template | a client that was given 200 and the whole body for a `Range` request now gets 206 and the slice, and a conditional request gets 304 with no body |
 | `toxi new` without `--type` fails without a terminal | toxi-cli | nothing that worked before: it failed with `IO error: not a terminal`. It now names the flag and lists the values |
+| a response body is streamed, not collected first | toxi-core | bodies already in hand are unchanged, one write with a content-length. A body still being produced is now framed as chunks and reaches the client as it is produced, where before it arrived only once it had ended, and an endless one never arrived at all |
+| a described request body serializes as `requestBody` | toxi-openapi | anyone parsing this crate's output by the old `request_body` key. Every OpenAPI reader wanted the camelCase name, so Swagger UI showed documented POSTs as taking no body |
+| `static_handler` returns something `Clone` | toxi-template | additive. It could not be registered on a route at all before, because `Handler` requires `Clone` |
 | `with_body_limit` is enforced | toxi-core | oversized requests get 413 instead of being read in full |
 | HTTP/2 windows are 256 KiB per stream, 1 MiB per connection | toxi-core | on all three h2 paths now. Measured at no difference to idle memory (PERF-MEASURED.md item 3): windows are flow-control credit, not buffers. It matters only for peers pushing data into stalled streams |
 | a TLS listener advertises the ALPN it actually serves | toxi-core | `Http2` listeners advertised none and could not negotiate h2, so clients fell back to HTTP/1.1. `Http1` gets `http/1.1`, `Http2` gets `h2`, `Auto` gets both |
