@@ -8,6 +8,7 @@ which remains the full documentation hub.
 
 ### Added
 
+- The `toxi::impl_handler_for_fn!` re-export is gone. The macro it pointed at could not be used from another crate at all: the impl it writes has an uncovered type parameter in the self position, so the orphan rule refuses it (E0210). Past twelve extractors, bundle some of them into one type implementing `FromRequest` and take that.
 - `multipart` feature, passing `toxi-core/multipart` through: `toxi::multipart::Multipart` is an extractor for `multipart/form-data` that reads a body field by field and streams a file to disk without holding it. `Multipart` and `Field` are in the prelude when the feature is on.
 - `full` now includes `multipart` and `ws`.
 

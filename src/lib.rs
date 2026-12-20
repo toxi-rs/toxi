@@ -147,12 +147,6 @@ pub use toxi_core::types::{ToxiRequest, ToxiResponse};
 
 // ── Macro re-exports ─────────────────────────────────────────────────
 
-/// Re-export of `impl_handler_for_fn!`, the macro that generates the
-/// `Handler` impls for a tuple of extractors. Twelve are generated
-/// already. A handler that wants more state than that is usually better
-/// off grouping it into one `State<T>` struct or a custom extractor.
-pub use toxi_core::impl_handler_for_fn;
-
 /// Re-export `json_response!`: create a JSON response from inline JSON:
 ///
 /// ```rust,ignore

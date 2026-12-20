@@ -216,7 +216,7 @@ Through the facade it comes with `database`, which is on by default.
 | `WebSocketError` has a new `Closed` variant | toxi-realtime | only an exhaustive `match`. Add an arm or a `_` |
 | `render_ignition_error` is gone | toxi-core | the HTML error page it rendered is no longer served, on any path |
 | `Router::with_cors` is gone | toxi-core | it set a field nothing read, so CORS was configured and no headers appeared. Move the call to `Server::with_cors` or `SecureServer::with_cors`, which also reach error responses |
-| `impl_handler_for_fn!` is no longer exported | toxi-core | it could never be used from another crate: the impl it writes has an uncovered type parameter in the self position, so the orphan rule refuses it (E0210). Past twelve extractors, bundle some into one `FromRequest` type |
+| `impl_handler_for_fn!` is no longer exported | toxi-core, toxi | it could never be used from another crate: the impl it writes has an uncovered type parameter in the self position, so the orphan rule refuses it (E0210). Past twelve extractors, bundle some into one `FromRequest` type |
 | `two_factor::generate_provisioning_uri` returns `Result<String>` | toxi-auth | a secret that is not the one `generate_secret` issues cannot produce a working URI, so it is an error rather than a string nobody can use |
 | the relation methods return `OrmResult` | toxi-macros | `#[has_many]` and `#[has_one]` generated code that did not compile at all, so nothing can have been relying on the old signature. The eager halves moved too, so both halves of a relation share one error type |
 
