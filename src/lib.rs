@@ -147,13 +147,10 @@ pub use toxi_core::types::{ToxiRequest, ToxiResponse};
 
 // ── Macro re-exports ─────────────────────────────────────────────────
 
-/// Re-export `impl_handler_for_fn!`: extend handler arity beyond the
-/// built-in 12 extractors:
-///
-/// ```rust,ignore
-/// // Enable 13 and 14 extractor handlers
-/// toxi::impl_handler_for_fn!(T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14);
-/// ```
+/// Re-export of `impl_handler_for_fn!`, the macro that generates the
+/// `Handler` impls for a tuple of extractors. Twelve are generated
+/// already. A handler that wants more state than that is usually better
+/// off grouping it into one `State<T>` struct or a custom extractor.
 pub use toxi_core::impl_handler_for_fn;
 
 /// Re-export `json_response!`: create a JSON response from inline JSON:
@@ -219,6 +216,10 @@ pub use toxi_utils as utils;
 #[cfg(feature = "openapi")]
 pub use toxi_openapi as openapi;
 
+#[cfg(feature = "multipart")]
+/// `multipart/form-data` uploads, streamed field by field.
+pub use toxi_core::multipart;
+
 // ── Prelude ──────────────────────────────────────────────────────────
 
 /// Convenience re-exports for ergonomic imports.
@@ -246,12 +247,16 @@ pub mod prelude {
     pub use toxi_middleware::{
         ServiceBuilder, LoggerLayer, CorsLayer,
         CacheLayer, CacheMiddleware, CacheConfig, CacheLayerBuilder,
-        MetricsLayer,
+        MetricsLayer, RequestId, RequestIdLayer,
     };
 
     #[cfg(feature = "tower-http-full")]
     /// tower-http's `CompressionLayer`, behind `tower-http-full`.
     pub use toxi_middleware::CompressionLayer;
+
+    #[cfg(feature = "multipart")]
+    /// The `Multipart` extractor and its field type, behind `multipart`.
+    pub use toxi_core::multipart::{Field, Multipart};
 
     // Config
     /// Application configuration loaded from `toxi.toml` or environment variables.

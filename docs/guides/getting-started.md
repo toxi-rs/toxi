@@ -198,9 +198,9 @@ async fn main() -> Result<()> {
 The prelude also exports `Request`, so a handler can take the raw
 request: `async fn h(req: Request) -> Result<Response>`.
 
-The router parses each `:param` as an integer or a float when it can and
-as a string otherwise, so a `Path<T>` with a `String` field fails with a
-400 on an all-digit segment. Use a numeric type for numeric ids.
+Each `:param` is captured as the exact text in the URL and parsed into
+the field type you asked for, so a `String` field takes any segment and
+an `i64` field rejects one that is not a number with a 400.
 
 The most specific route wins whatever order you registered them in, so
 `/users/new` beats `/users/:id`. A `HEAD` falls back to the `GET`
@@ -304,6 +304,7 @@ for in-flight requests, and returns `Ok(())`.
 | `cache` | in-memory and Redis caching |
 | `realtime` | the WebSocket registry, rooms, SSE, pub/sub |
 | `ws` | WebSocket frame handling in `toxi-core` |
+| `multipart` | the `Multipart` extractor for `multipart/form-data` uploads |
 | `mail` | SMTP |
 | `storage` | local file storage |
 | `storage-s3` | the S3 backend |
@@ -315,7 +316,7 @@ for in-flight requests, and returns `Ok(())`.
 | `sqlx-full` | `sqlx::query!`, `query_as!` and `migrate!` |
 | `grpc` | unary gRPC over the HTTP/2 paths |
 | `http3` | the QUIC listener |
-| `full` | everything above except `grpc`, `http3` and `ws` |
+| `full` | everything above except `grpc` and `http3` |
 
 ```toml
 # roughly everything

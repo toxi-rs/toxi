@@ -127,9 +127,9 @@ in first. `HEAD` falls back to the `GET` handler. A path that exists
 under another method answers 405 rather than 404, and an unhandled
 `OPTIONS` answers 204 so that CORS preflight works.
 
-Each `:param` is parsed as an integer or a float when it can be and left
-as a string otherwise, which is why a `Path<T>` with a `String` field
-fails on an all-digit segment.
+Each `:param` is captured as the exact text in the URL. `ParamValue`
+wraps a `&str` and derefs to one, and `Path<T>` deserializes that text
+into the type the handler asked for.
 
 State lives in an `http::Extensions` on the router, one value per type.
 `with_state` inserts, `State<T>` extracts. It is immutable once built, so
@@ -189,8 +189,9 @@ is all a domain error type needs and it chooses its own status.
 Because the output is generic, a closure handler needs a return type it
 can infer. Return the response rather than a bare `Ok(..)`.
 
-To go past twelve extractors, `toxi::impl_handler_for_fn!` generates the
-impls for longer tuples.
+Twelve is the limit. A handler that wants more than that is usually
+better off grouping the extras into one `State<T>` struct or a custom
+extractor.
 
 ## Middleware
 
