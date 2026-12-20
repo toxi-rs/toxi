@@ -212,6 +212,9 @@ Through the facade it comes with `database`, which is on by default.
 | a closure handler with a bare `Ok(..)` and no declared return type | toxi-core | the handler output is generic now, so the error type no longer infers |
 | `AuthorizationService`, `RequireRole`, `RequirePermission`, `ApiKey`, `ApiKeyMiddleware`, the `security` token stores and `Role::permissions` are behind `database` | toxi-auth | on by default on the crate, and `database` on the facade turns it on |
 | `SecurityError` has a new `WeakKey` variant | toxi-security | only an exhaustive `match` on the enum. Add an arm or a `_` |
+| `WebSocketConnection::new` returns `(Self, Subscription)` | toxi-realtime | it returned `(Self, broadcast::Receiver<Message>)`. See below |
+| `WebSocketError` has a new `Closed` variant | toxi-realtime | only an exhaustive `match`. Add an arm or a `_` |
+| `render_ignition_error` is gone | toxi-core | the HTML error page it rendered is no longer served, on any path |
 
 Fix for `QueryBuilder`:
 
@@ -237,6 +240,49 @@ router.get("/", || async { Response::text("hi") });
 ```
 
 A handler that cannot fail no longer has to pretend it can.
+
+### The WebSocket connection buffer
+
+A connection's buffer is now the application's to size, and a reader that
+falls behind is told so in the ordinary result rather than through an error
+it can ignore.
+
+```rust
+// 3.x
+let (conn, mut rx) = WebSocketConnection::new(None);
+loop {
+    match rx.recv().await {
+        Ok(msg) => send(msg).await,
+        // A gap in the stream, as an error. Most code logged it or
+        // skipped it, and the client never learnt it had missed anything.
+        Err(RecvError::Lagged(n)) => log::warn!("{n} dropped"),
+        Err(RecvError::Closed) => break,
+    }
+}
+```
+
+```rust
+// 4.0.0
+let (conn, mut sub) = WebSocketConnection::with_capacity(None, 1024);
+while let Ok(item) = sub.recv().await {
+    match item {
+        Received::Message(msg) => send(msg).await,
+        // Not an error: the connection is fine and messages are still
+        // coming. It is the one chance to resynchronise the client.
+        Received::Lagged { count } => resend_snapshot(count).await,
+    }
+}
+```
+
+The smallest possible migration keeps the old loop:
+
+```rust
+let (conn, sub) = WebSocketConnection::new(None);
+let mut rx = sub.into_inner();
+```
+
+`WebSocketConnection::new` still buffers `DEFAULT_CHANNEL_CAPACITY`, which is
+100, so nothing changes about what is kept unless you ask for more.
 
 ## The sanitizer in toxi-security
 
@@ -310,6 +356,13 @@ strip_tags("<script>alert(1)</script>hello");
 | the metrics registry stops at 1024 keys | toxi-utils | high cardinality dashboards. The rest count under `<other>` |
 | the rate limiter sweeps its shards | toxi-middleware | nobody, the counts are the same |
 | `with_cors` applies on HTTP/1.1 | toxi-core | CORS headers now appear where they silently did not |
+| a 5xx body carries the status and nothing else | toxi-core | anyone reading the message out of a 500. With the database down the body was `{"error":"Internal server error: error communicating with database: No route to host (os error 113)"}`, which told an unauthenticated caller the backend was unreachable, which driver was in use and how the deployment was put together. It is `{"error":"Internal Server Error"}` now, and the detail goes to the log. `TOXI_ENV=development` keeps the detail in the body. A 4xx is unchanged and still says what was wrong |
+| a 500 reads the same over HTTP/1.1 and HTTP/2 | toxi-core | anyone who had come to rely on the HTML error page HTTP/2 served. Both paths answer the JSON body now |
+| shutdown waits for in-flight requests | toxi-core | a deploy that counted on the process exiting about three seconds after SIGTERM. It now exits when the last request finishes, or at `shutdown_timeout`, which defaults to 30 seconds |
+| every listener binds with SO_REUSEPORT | toxi-core | a bind no longer fails when a stale process still holds the port; it is logged instead. `reuse_port(false)` restores the exclusive bind |
+| `max_connections` on `DbPool` is the total | toxi-db | a pool configured for 10 opened 20 against the server, the generic pool and the concrete one at 10 each. It opens 10 now, split between them, so an application that was relying on the doubled ceiling has half the connections it had |
+| static files carry validators and serve ranges | toxi-template | a client that was given 200 and the whole body for a `Range` request now gets 206 and the slice, and a conditional request gets 304 with no body |
+| `toxi new` without `--type` fails without a terminal | toxi-cli | nothing that worked before: it failed with `IO error: not a terminal`. It now names the flag and lists the values |
 | `with_body_limit` is enforced | toxi-core | oversized requests get 413 instead of being read in full |
 | HTTP/2 windows are 256 KiB per stream, 1 MiB per connection | toxi-core | on all three h2 paths now. Measured at no difference to idle memory (PERF-MEASURED.md item 3): windows are flow-control credit, not buffers. It matters only for peers pushing data into stalled streams |
 | a TLS listener advertises the ALPN it actually serves | toxi-core | `Http2` listeners advertised none and could not negotiate h2, so clients fell back to HTTP/1.1. `Http1` gets `http/1.1`, `Http2` gets `h2`, `Auto` gets both |

@@ -137,6 +137,8 @@ and the sub-crate changelogs carry the security fixes behind this release.
 | `plugin` | toxi-plugin |
 | `openapi` | toxi-openapi |
 | `security` | toxi-security |
+| `ws` | WebSocket frames in toxi-core |
+| `multipart` | the `Multipart` extractor for file uploads |
 | `tower-http-full` | every tower-http layer, `CompressionLayer` |
 | `sqlx-full` | `query!`, `query_as!`, `migrate!` |
 | `http3` | HTTP/3 over QUIC. Not in `full` |

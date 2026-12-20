@@ -8,7 +8,11 @@ which remains the full documentation hub.
 
 ### Added
 
+- `multipart` feature, passing `toxi-core/multipart` through: `toxi::multipart::Multipart` is an extractor for `multipart/form-data` that reads a body field by field and streams a file to disk without holding it. `Multipart` and `Field` are in the prelude when the feature is on.
+- `full` now includes `multipart` and `ws`.
+
 - `ws` feature, passing `toxi-core/ws` through: `WebSocketUpgrade::on_upgrade_socket` hands a handler a socket that batches a pipelined client's frames behind `recv` and `send`.
+- `RequestId` and `RequestIdLayer` in the prelude. Propagating a request id across a hop is the first thing a service behind another service needs, and reaching for `toxi_middleware` to do it is a hint the facade is incomplete.
 - `lambda` feature, passing `toxi-core/lambda` through: `toxi::serverless::serve` runs a `Router` as an AWS Lambda custom runtime, and `toxi::serverless::serve_events` runs a closure against the triggers that carry no HTTP.
 - `openapi` feature. `toxi-openapi` was an optional dependency that no feature enabled and nothing re-exported, so a crate we publish could not be reached through the facade at all. `toxi::openapi` now, with `OpenApiSpec`, `OpenApiBuilder` and `ToSchema` in the prelude, and it is in `full`.
 

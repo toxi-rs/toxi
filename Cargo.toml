@@ -68,6 +68,8 @@ full = [
     "utils",
     "tower-http-full",
     "sqlx-full",
+    "multipart",
+    "ws",
 ]
 
 # QUIC/HTTP3 server support. Off unless asked, it dominates cold build time -
@@ -85,6 +87,9 @@ tls-ring = ["toxi-core/tls-ring"]
 
 # WebSocket frames: `WebSocketUpgrade::on_upgrade_socket` and `toxi_core::ws`.
 ws = ["toxi-core/ws"]
+
+# multipart/form-data uploads, streamed field by field.
+multipart = ["toxi-core/multipart"]
 
 # Individual feature groups
 sqlx-full = ["database", "toxi-db/sqlx-full"]
