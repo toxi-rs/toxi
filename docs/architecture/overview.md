@@ -1,520 +1,278 @@
-# Toxi Architecture Overview
+# Architecture
 
-An overview of Toxi's architecture, design principles, and internal structure.
+How a request gets from a socket to a handler and back, and which crate
+owns each step.
 
----
+## The crates
 
-## Design Principles
+Twenty crates on one version number. `toxi`, the facade, depends on all
+of them and re-exports the ones your features turn on.
 
-### Performance
-- Zero-cost abstractions through Rust's type system
-- Async I/O with Tokio
-- Minimal allocation overhead
-
-### Security
-- Secure defaults for all configurations
-- Memory safety guaranteed by Rust
-- Protection against OWASP Top 10 vulnerabilities
-- Constant-time cryptographic operations
-
-### 3. **Developer Ergonomics**
-- Type-safe APIs that prevent runtime errors
-- Comprehensive error messages
-- Automatic documentation generation
-- Familiar patterns from popular frameworks
-
-### 4. **Modularity**
-- Composable crates that can be used independently
-- Clean separation of concerns
-- Plugin architecture for extensibility
-
----
-
-##  System Architecture
-
-```mermaid
-graph TD
-    A[HTTP Request] --> B[toxi-core]
-    B --> C[Middleware Stack]
-    C --> D[Router]
-    D --> E[Handler]
-    E --> F[toxi-db]
-    E --> G[toxi-cache]
-    E --> H[toxi-queue]
-    F --> I[SQL/NoSQL]
-    G --> J[Redis/Memory]
-    H --> K[Job Queue]
-    E --> L[Response]
-    L --> C
-    C --> M[HTTP Response]
+```text
+toxi-config  ──> toxi-core ──> toxi-middleware ──> toxi
+                     │              │                ^
+                     ├──> toxi-template               │
+                     ├──> toxi-openapi ───────────────┤
+                     ├──> toxi-testing                │
+                     ├──> toxi-plugin ────────────────┤
+                     ├──> toxi-auth ──┐               │
+                     └──> toxi-graphql┤               │
+                                      v               │
+                       toxi-macros <──> toxi-db ──────┤
+                                                      │
+toxi-queue  toxi-cache  toxi-realtime  toxi-mail ─────┤
+toxi-storage  toxi-security  toxi-utils ──────────────┘
 ```
 
----
+`toxi-db` does not depend on `toxi-core`, and `toxi-core` does not know
+`toxi-db` exists. The ORM, the queue, the cache, realtime, mail, storage,
+security and utils all stand alone, which is what makes
+`default-features = false` a working build rather than a crippled one.
 
-##  Crate Dependency Graph
+`toxi-cli` is the `toxi` binary. It depends on core, config, db, auth,
+middleware and queue so that `migrate`, `seed` and `queue` can talk to
+the same types your app uses.
 
-```mermaid
-graph LR
-    CLI[toxi-cli] --> Core[toxi-core]
-    CLI --> Router[toxi-router]
-    CLI --> DB[toxi-db]
-    CLI --> Migrate[toxi-migrate]
-    
-    Router --> Core
-    Middleware[toxi-middleware] --> Core
-    Auth[toxi-auth] --> Core
-    Auth --> DB
-    DB --> Core
-    Queue[toxi-queue] --> Core
-    Cache[toxi-cache] --> Core
-    Realtime[toxi-realtime] --> Core
+## Serving a connection
 
-```
+`toxi-core` handles HTTP/1.1 itself. An accepted socket goes to Toxi's
+own codec, behind the `h1` feature and on by default. The codec reads the
+head, frames the request and writes the answer, reusing one read buffer
+and one write buffer for the life of the connection rather than one pair
+per request.
 
----
+Two kinds of connection go to hyper instead, with the bytes already read
+handed along so hyper sees the request from its first byte:
 
-##  Request Lifecycle
+- HTTP/2, recognised by the connection preface before the request is
+  framed.
+- Anything carrying `Upgrade`, WebSockets included, because hyper owns
+  the upgrade machinery the extractors are written against.
 
-### 1. **Connection Accepted**
+HTTP/3 is behind the `http3` feature and runs its own QUIC listener.
+
+Building with `default-features = false` on `toxi-core` turns the codec
+off and gives every connection to hyper. That is the build you want if
+you stream very large request bodies, since the codec buffers them.
+
+### Framing is refused, not guessed
+
+Request smuggling lives in disagreements between two parsers, so the
+codec rejects anything ambiguous with a 400 rather than picking a
+reading: `Content-Length` together with `Transfer-Encoding`, two
+`Content-Length` headers that disagree, a `Transfer-Encoding` whose last
+coding is not `chunked`, a chunk size with a leading `+` or surrounding
+whitespace, an absolute-form target whose authority disagrees with
+`Host`, a missing or repeated `Host`, `TRACE` with a body, `CONNECT`, and
+`*` as a target for any method but `OPTIONS`.
+
+`Content-Length` is read as digits only. Rust's integer parser accepts a
+leading `+`, and a proxy that rejects `+6` while the server reads `6` is
+exactly the disagreement an attacker is looking for.
+
+A handler's own `Content-Length` is dropped and recomputed, except on
+HEAD. A handler that set one that did not match its body was splitting
+the response.
+
+## BodyAdapter
+
+`BodyAdapter<S>` sits between a hyper connection and your service. It is
+a tower service from `hyper::Request<Incoming>` to
+`hyper::Response<Body>`, and for each request it:
+
+1. Logs a WebSocket upgrade if the `Upgrade` header says so. Nothing is
+   intercepted; your route handles the upgrade through the
+   `WebSocketUpgrade` extractor.
+2. Wraps the body so the service receives a `ToxiRequest`.
+3. Calls the service.
+4. Turns `Ok(response)` into a hyper response, and `Err(error)` into an
+   error response.
+5. Adds CORS headers to either, if a `CorsConfig` was set.
+
+The service's error never reaches hyper. Every `Err` becomes an ordinary
+response and the connection stays open, so a handler returning
+`Err(Error::NotFound(..))` produces a 404 and the client can ask again.
+
+`Server` and `SecureServer` are thin wrappers over an accept loop and
+`BodyAdapter`. For a different loop, a Unix socket or your own TLS
+acceptor, you can serve connections with hyper and `BodyAdapter`
+yourself.
+
+## Bodies
+
+`Body` is an enum, not a trait object.
+
 ```rust
-TcpListener::bind(addr).await
-    -> Accept connection
-    -> Spawn task
+use toxi::types::Body;
+
+let nothing = Body::empty();
+let bytes = Body::from("hello".to_string());
 ```
 
-### 2. **HTTP Parsing**
+`Empty`, `Full`, `Incoming` and `Boxed`. The common cases are no body,
+bytes already in hand, or hyper's own stream, so they are variants and
+cost no allocation. `Boxed` is there for everything else, including a
+streaming response you build yourself. `BoxBody` is an alias for `Body`.
+
+## Routing
+
+`Router` holds a prefix tree of routes, a list of router-level
+middleware, optional shared state and an optional CORS config, each
+behind an `Arc`. Cloning a router per request is an atomic increment
+rather than a copy of the route table.
+
+Matching is by specificity, not registration order: a literal segment
+beats a parameter, so `/users/new` wins over `/users/:id` whichever went
+in first. `HEAD` falls back to the `GET` handler. A path that exists
+under another method answers 405 rather than 404, and an unhandled
+`OPTIONS` answers 204 so that CORS preflight works.
+
+Each `:param` is parsed as an integer or a float when it can be and left
+as a string otherwise, which is why a `Path<T>` with a `String` field
+fails on an all-digit segment.
+
+State lives in an `http::Extensions` on the router, one value per type.
+`with_state` inserts, `State<T>` extracts. It is immutable once built, so
+a request pays no lock to read it.
+
+## Handlers
+
+A handler is an async function whose parameters are extractors, up to
+twelve of them, run left to right. `Json<T>`, `Form<T>` and `Body<T>`
+each consume the request body, so a handler uses at most one.
+
+What a handler returns is generic. All four of these are handlers:
+
 ```rust
-Hyper parses HTTP request
-    -> Creates Request<Body>
-    -> Passes to service
-```
+use toxi::prelude::*;
 
-### 3. **Middleware Processing (Pre)**
-```rust
-ServiceBuilder::new()
-    .layer(LoggerLayer)      // Log request
-    .layer(CorsLayer)        // Check CORS
-    .layer(AuthLayer)        // Authenticate
-    .layer(RateLimitLayer)   // Rate limit
-    .service(router)
-```
+#[derive(Debug, thiserror::Error)]
+#[error("nope")]
+struct MyError;
 
-### 4. **Routing**
-```rust
-Router matches path & method
-    -> Extracts path params
-    -> Extracts query params
-    -> Extracts body
-    -> Calls handler
-```
-
-### 5. **Handler Execution**
-```rust
-async fn handler(params: Path<UserId>) -> Result<Json<User>> {
-    let user = User::find(params.id).await?;
-    Ok(Json(user))
-}
-```
-
-### 6. **Middleware Processing (Post)**
-```rust
-Response flows back through middleware
-    -> Compression
-    -> Security headers
-    -> Logging
-```
-
-### 7. **Response Sent**
-```rust
-Hyper serializes response
-    -> Sends over TCP
-    -> Connection closed or kept alive
-```
-
----
-
-##  Core Components
-
-### toxi-core (Implemented)
-
-**Purpose**: HTTP server foundation, request/response handling, and routing.
-
-**Key Types**:
-- `Server<S>`: Generic HTTP server accepting any Tower service.
-- `Router`: Main routing struct implementing `Service`.
-- `ToxiRequest`: Alias for `Request<Incoming>`.
-- `ToxiResponse`: Alias for `Response<BoxBody>`.
-- `Path<T>`, `Query<T>`, `Json<T>`: Extractors for typed parameters and bodies.
-- `Error`: Common error type.
-- `Result<T>`: Common result type.
-
-**Responsibilities**:
-- TCP connection management and HTTP protocol handling (via Hyper).
-- Service integration (via Tower).
-- Path matching, HTTP method routing, and parameter extraction.
-- Error propagation.
-
----
-
-### toxi-middleware (Implemented)
-
-**Purpose**: Cross-cutting concerns via Tower layers
-
-**Key Middleware**:
-- `Logger`: Request/response logging
-- `Cors`: CORS policy enforcement
-- `Compression`: gzip/brotli response compression
-- `RateLimit`: Token bucket rate limiting
-- `Timeout`: Request timeout handling
-- `SecurityHeaders`: CSP, HSTS, X-Frame-Options, etc.
-
-**Architecture**:
-```rust
-impl<S> Service<Request> for Middleware<S> {
-    type Response = Response;
-    type Error = Error;
-    type Future = Future;
-    
-    fn call(&mut self, req: Request) -> Self::Future {
-        // Pre-processing
-        let fut = self.inner.call(req);
-        // Post-processing
+impl From<MyError> for Error {
+    fn from(e: MyError) -> Self {
+        Error::Conflict(e.to_string())
     }
 }
-```
 
----
-
-### toxi-db (In Progress)
-
-**Purpose**: Database abstraction and ORM
-
-**Key Types**:
-- `Connection`: Database connection trait
-- `QueryBuilder`: Type-safe query construction
-- `Model`: Trait for database models
-- `Transaction`: Transaction handling
-
-**Supported Databases**:
-- PostgreSQL (via `tokio-postgres`)
-- MySQL (via `mysql_async`)
-- SQLite (via `rusqlite` + async wrapper)
-- MongoDB (via `mongodb`)
-- Redis (via `redis-rs`)
-
-**Architecture**:
-```rust
-pub trait Database: Send + Sync {
-    async fn execute(&self, query: &str) -> Result<u64>;
-    async fn query<T>(&self, query: &str) -> Result<Vec<T>>;
+async fn a() -> Response {
+    Response::ok()
 }
 
-pub trait Model: Sized {
-    fn table_name() -> &'static str;
-    async fn find(id: impl Into<Id>) -> Result<Self>;
-    async fn create(self) -> Result<Self>;
-    async fn update(&self) -> Result<()>;
-    async fn delete(&self) -> Result<()>;
+async fn b() -> Result<Response> {
+    Ok(Response::ok())
+}
+
+async fn c() -> std::result::Result<Response, MyError> {
+    Err(MyError)
+}
+
+async fn d() -> AnyResult<Response> {
+    let _ = std::fs::read_to_string("Cargo.toml")?;
+    Ok(Response::ok())
+}
+
+fn routes(router: &mut Router) {
+    router.get("/a", a);
+    router.get("/b", b);
+    router.get("/c", c);
+    router.get("/d", d);
 }
 ```
 
----
+`Result<Response, E>` works for any `E: Into<Error>`, so one `From` impl
+is all a domain error type needs and it chooses its own status.
+`AnyResult<Response>` needs nothing and answers 500, except that a Toxi
+`Error` passed through it keeps its own status.
 
-### toxi-migrate (Planned)
+Because the output is generic, a closure handler needs a return type it
+can infer. Return the response rather than a bare `Ok(..)`.
 
-**Purpose**: Database schema migrations
+To go past twelve extractors, `toxi::impl_handler_for_fn!` generates the
+impls for longer tuples.
 
-**Key Concepts**:
-- **Up migrations**: Apply schema changes
-- **Down migrations**: Rollback schema changes
-- **Auto-diffing**: Generate migrations from model changes
-- **History tracking**: Track applied migrations
+## Middleware
 
-**Migration Format**:
+Two layers of it, at different depths.
+
+`Router::layer` wraps each endpoint. The layer's service has to implement
+`Endpoint`, which means it speaks `ToxiRequest` and `ToxiResponse`. This
+is where per-route concerns go.
+
+A `ServiceBuilder` around the whole router wraps the router itself.
+`toxi-middleware`'s layers fit here: `LoggerLayer`, `MetricsLayer`,
+`CacheLayer` and the rest, all of them tower services over `ToxiRequest`.
+
 ```rust
-pub struct Migration {
-    pub version: String,
-    pub up: Box<dyn Fn(&Connection) -> BoxFuture<Result<()>>>,
-    pub down: Box<dyn Fn(&Connection) -> BoxFuture<Result<()>>>,
+use toxi::prelude::*;
+
+fn build(router: Router) -> impl tower::Service<toxi::ToxiRequest> {
+    ServiceBuilder::new()
+        .layer(LoggerLayer)
+        .layer(MetricsLayer)
+        .service(router)
 }
 ```
 
----
+tower-http's layers work over `http::Request` and `http::Response`
+rather than Toxi's own, so they go outside `BodyAdapter` rather than
+inside. Most of them are behind the `tower-http-full` feature. CORS is
+the common case and has a shorter route: `Server::with_cors(CorsConfig)`.
 
-### toxi-auth (In Progress)
+## Errors
 
-**Purpose**: Authentication and authorization
+`Error` carries a status with each variant: `BadRequest` 400,
+`Unauthorized` 401, `Forbidden` 403, `NotFound` 404, `MethodNotAllowed`
+405, `Conflict` 409, `Validation` 422, `RateLimited` 429,
+`InternalServerError` 500, `ServiceUnavailable` 503.
 
-**Strategies**:
-1. **Session**: Cookie-based sessions
-2. **JWT**: Stateless token authentication
-3. **Paseto**: Modern token alternative
-4. **OAuth2**: Third-party authentication
-5. **API Key**: Simple API authentication
+`Error::with_status(status, err)` picks a status for a foreign error and
+keeps the original in the source chain.
 
-**RBAC/PBAC**:
-```rust
-pub trait Authorizable {
-    fn has_role(&self, role: &str) -> bool;
-    fn can(&self, permission: &str) -> bool;
-}
+The default rendering is JSON: the error's status, `Content-Type:
+application/json` and `{"error":"<message>"}`. There is also a
+development HTML page, used only when `TOXI_ENV` is unset or exactly
+`development`, the request's `Accept` contains `text/html`, and the error
+is a 5xx. Set `TOXI_ENV` in production.
 
-// Middleware usage
-.layer(RequireAuth::new())
-.layer(RequireRole::new("admin"))
-.layer(RequirePermission::new("users:delete"))
-```
+Both carry `Server: Toxi/<version>`.
 
----
+`Result<T>` is `Result<T, E = Error>`, which keeps the prelude's alias
+from shadowing `std::result::Result` for third-party derive macros in the
+same module.
 
-### toxi-queue (In Progress)
+## The server
 
-**Purpose**: Background job processing
+`Server::new(service)` takes anything that is a tower service from
+`ToxiRequest` to `ToxiResponse`, which a `Router` is.
 
-**Architecture**:
-```rust
-pub trait Job: Serialize + DeserializeOwned + Send + Sync {
-    async fn perform(&self) -> Result<()>;
-    fn max_retries(&self) -> u32 { 3 }
-    fn backoff(&self) -> Duration { Duration::from_secs(60) }
-}
+| Setting | Default |
+|---|---|
+| `bind` / `listen` | none, required |
+| `with_body_limit` | 10 MB, enforced with a 413 |
+| `with_body_idle_timeout` | 30 s |
+| `workers` | one per core |
+| `max_connections` | unlimited, per worker when set |
+| `with_http_version` | HTTP/1.1 |
+| `with_cors` | off |
 
-// Enqueue
-SendEmailJob { to: "user@example.com" }
-    .delay(Duration::from_secs(300))
-    .enqueue()
-    .await?;
+HTTP/2 windows are 256 KiB per stream and 1 MiB per connection on all
+three h2 paths. A TLS listener advertises the ALPN it actually serves:
+`http/1.1` for `Http1`, `h2` for `Http2`, both for `Auto`.
+`adaptive_window` is on for cleartext `Auto` and off for cleartext
+`Http2`, which is a deliberate split: upstream h2 measured slower with it
+over TLS, and good on cleartext.
 
-// Worker
-Queue::new()
-    .worker_count(4)
-    .start()
-    .await;
-```
+`SecureServer` takes the same hardening: body limit, request head
+timeout, read buffer cap and h2 windows.
 
-**Backends**:
-- In-memory (development)
-- Redis (production)
-- PostgreSQL (production)
+`listen` returns on Ctrl-C or SIGTERM. It stops accepting, waits for
+in-flight requests, then returns `Ok(())`.
 
----
+## Where to go next
 
-### toxi-cache (In Progress)
-
-**Purpose**: Multi-layer caching
-
-**Architecture**:
-```rust
-pub trait Cache: Send + Sync {
-    async fn get<T>(&self, key: &str) -> Result<Option<T>>;
-    async fn set<T>(&self, key: &str, value: &T, ttl: Duration) -> Result<()>;
-    async fn delete(&self, key: &str) -> Result<()>;
-    async fn flush(&self) -> Result<()>;
-}
-
-// Usage
-cache.remember("user:123", Duration::from_secs(300), || async {
-    User::find(123).await
-}).await?;
-```
-
----
-
-### toxi-realtime (In Progress)
-
-**Purpose**: WebSockets and pub/sub
-
-**Architecture**:
-```rust
-// WebSocket handler
-router.ws("/ws", |socket: WebSocket| async move {
-    socket.join("room:lobby").await;
-    
-    while let Some(msg) = socket.recv().await {
-        socket.broadcast("room:lobby", msg).await;
-    }
-});
-
-// Broadcasting
-Broadcast::to_channel("notifications")
-    .send(json!({ "type": "new_message" }))
-    .await;
-```
-
----
-
-### toxi-cli (In Progress)
-
-**Purpose**: Command-line interface
-
-**Commands**:
-- `new`: Project scaffolding
-- `dev`: Development server with hot reload
-- `build`: Production build
-- `migrate`: Database migrations
-- `make:*`: Code generation
-- `queue:work`: Start queue workers
-- `test`: Run test suite
-
-**Implementation**:
-```rust
-#[derive(Parser)]
-enum Commands {
-    New { name: String },
-    Dev { port: u16 },
-    Migrate,
-    // ...
-}
-```
-
----
-
-##  Security Architecture
-
-### Memory Safety
-- No buffer overflows (Rust prevents)
-- No use-after-free (ownership system)
-- No data races (borrow checker)
-
-### Cryptography
-- Argon2id for password hashing
-- Constant-time comparisons
-- Secure random number generation
-- TLS 1.3 for transport security
-
-### Input Validation
-- Type-safe parameter extraction
-- Automatic deserialization validation
-- SQL injection prevention (prepared statements)
-- XSS prevention (auto-escaping templates)
-
-### CSRF Protection
-- Token generation and validation
-- SameSite cookie attribute
-- Double-submit cookie pattern
-
-### Rate Limiting
-- Token bucket algorithm
-- Per-IP and per-user limits
-- Distributed via Redis
-
----
-
-##  Performance Optimizations
-
-### Async I/O
-- Non-blocking I/O for all operations
-- Efficient task scheduling with Tokio
-- Connection pooling for databases
-
-### Zero-Copy
-- Body streaming without buffering
-- Efficient serialization with serde
-
-### Caching
-- Response caching middleware
-- Database query result caching
-- Static file caching
-
-### Connection Pooling
-- Database connection pools (bb8/deadpool)
-- Redis connection pools
-- HTTP/2 connection reuse
-
----
-
-##  Testing Strategy
-
-### Unit Tests
-- Test individual functions
-- Mock external dependencies
-- Fast execution
-
-### Integration Tests
-- Test full request/response cycle
-- Use test database
-- Reset state between tests
-
-### Load Tests
-- Benchmark throughput
-- Identify bottlenecks
-- Wrk/Bombardier integration
-
-### Fuzz Testing
-- Discover edge cases
-- cargo-fuzz integration
-- Continuous fuzzing
-
----
-
-##  Monitoring & Observability
-
-### Logging
-- Structured JSON logging
-- Log levels (trace, debug, info, warn, error)
-- Request ID tracking
-
-### Metrics
-- Prometheus metrics
-- Request duration histograms
-- Database query metrics
-- Queue depth metrics
-
-### Tracing
-- Distributed tracing with OpenTelemetry
-- Span creation for each layer
-- Trace context propagation
-
----
-
-##  Deployment Architecture
-
-### Single Server
-```
-[Load Balancer]
-      |
-[Toxi Server]
-      |
-   [Database]
-```
-
-### Horizontal Scaling
-```
-[Load Balancer]
-      |
-   [Toxi Server 1] [Toxi Server 2] [Toxi Server N]
-      |                     |                     |
-      +---------------------+---------------------+
-                            |
-                    [Shared Database]
-                    [Shared Redis]
-```
-
-### Microservices
-```
-[API Gateway]
-      |
-      +-- [Auth Service]
-      +-- [User Service]
-      +-- [Order Service]
-      |
-[Service Mesh]
-      |
-[Shared Infrastructure]
-```
-
----
-
-##  Future Directions
-
-- GraphQL support
-- gRPC native support
-- Hot reloading in production
-- Built-in service discovery
-- Distributed tracing
-- Machine learning integration
-- Serverless deployment
-
----
-
-This architecture is designed to be **fast**, **secure**, **scalable**, and **maintainable**. Every design decision prioritizes these goals while maintaining developer ergonomics.
+- [Getting started](../guides/getting-started.md)
+- [Breaking changes in 4.0.0](../../BREAKING-4.0.0.md)
+- [rust-toxi.dev](https://rust-toxi.dev/docs/toxi) for the per-crate
+  reference

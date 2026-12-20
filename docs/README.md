@@ -1,146 +1,115 @@
-# Toxi Framework Documentation
+<p align="center">
+  <img src="logo/toxi.svg" alt="Toxi" width="400"/>
+</p>
 
-Documentation for **Toxi**, a Rust web framework for APIs, microservices, serverless functions, and full-stack apps.
+# Toxi
 
-## Introduction
+A Rust web framework for APIs, services and full-stack apps, built on
+hyper and tokio.
 
-Toxi is built on `hyper` and `tokio`. It provides routing, extractors, middleware, and optional crates for database access, authentication, templates, real-time communication, background jobs, and more.
+Twenty crates, one version number. The facade pulls in the ones you ask
+for and nothing else.
 
-Key features:
-- Async request handling with `tokio`
-- Type-safe extractors (`Json`, `Path`, `Query`, `State`, `Form`, `Cookies`)
-- Middleware system compatible with `tower`
-- Optional ORM with auto-diff migrations
-- Built-in authentication (JWT, OAuth2, RBAC)
-- Server-side template rendering
-- WebSocket and SSE support
-- CLI for project scaffolding and migrations
-
-## Getting Started
-
-### Installation
-
-Add Toxi to your `Cargo.toml`:
+## Install
 
 ```toml
 [dependencies]
 toxi = "4"
 tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
 ```
 
-### Basic Example
+`toxi = "4"` is `database`, `auth`, `templates` and `utils`.
+`features = ["full"]` turns on every optional crate. `default-features =
+false` leaves HTTP, routing and extractors.
+
+## Hello
 
 ```rust
 use toxi::prelude::*;
 
+async fn hello() -> Response {
+    Response::text("Hello, Toxi!")
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
-    let mut app = Application::new(Config::load().unwrap());
-    app.router_mut().get("/", |_req: Request| async {
-        Response::text("Hello, Toxi!")
-    });
+    let mut app = Application::new(Config::default());
+    app.router_mut().get("/", hello);
+    app.run().await
+}
+```
+
+```bash
+cargo run
+curl localhost:3000/
+```
+
+## A JSON route
+
+```rust
+use toxi::prelude::*;
+
+#[derive(Serialize)]
+struct User {
+    id: i64,
+    name: String,
+}
+
+async fn list_users() -> Result<Response> {
+    let users = vec![
+        User { id: 1, name: "Ann".into() },
+        User { id: 2, name: "Bo".into() },
+    ];
+    Ok(Response::json(&users))
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let mut app = Application::new(Config::default());
+    app.router_mut().get("/api/users", list_users);
     app.run().await
 }
 ```
 
 ## Guides
 
-### Building a REST API
+- [Getting started](guides/getting-started.md), routing, extractors,
+  handler return types, state, middleware, features
+- [Bring your own everything](guides/bring-your-own.md), Toxi with sqlx,
+  diesel, sea-orm or no ORM
+- [Database](guides/database.md), the built-in ORM and migrations
+- [Templating](guides/templating.md) and [static files](guides/static-files.md)
+- [Authentication](guides/authentication.md),
+  [authorization](guides/authorization.md),
+  [API keys](guides/api-keys.md)
+- [Background jobs](guides/background-jobs.md)
+- [Real-time](guides/realtime.md), WebSockets, SSE and pub/sub
+- [Fullstack](guides/fullstack.md), the pieces in one app
+- [CLI](guides/cli.md), `toxi new`, `generate`, `migrate`, `dev`
 
-```rust
-use toxi::prelude::*;
+## Reference
 
-async fn get_users(_req: Request) -> Result<Response> {
-    let users = vec!["Alice", "Bob"];
-    Ok(json_response!(users))
-}
+- [Architecture](architecture/overview.md), how a request moves through
+  the framework
+- [Breaking changes in 4.0.0](../BREAKING-4.0.0.md)
+- [Changelog](../CHANGELOG.md)
+- [API documentation](https://docs.rs/toxi)
+- [rust-toxi.dev](https://rust-toxi.dev/docs/toxi), the full reference,
+  one section per crate
 
-#[tokio::main]
-async fn main() -> Result<()> {
-    let mut app = Application::new();
-    app.router_mut().get("/api/users", get_users);
-    app.run().await
-}
-```
+## Scaffolding
 
-### Full-Stack Web Apps
-
-Use `TemplateContext` for server-side rendering:
-
-```rust
-use toxi::prelude::*;
-
-async fn profile(_req: Request) -> Result<Response> {
-    let ctx = TemplateContext::new("templates");
-    let html = ctx.render("profile.html", &ctx)?;
-    Ok(Response::html(html))
-}
-```
-
-### Automatic API Documentation
-
-```toml
-[dependencies]
-toxi-openapi = "3.0"
-```
-
-```rust
-use toxi_openapi::{OpenApiBuilder, Info};
-
-async fn api_spec(_req: Request) -> Result<Response> {
-    let spec = OpenApiBuilder::new("My API", "3.1.0")
-        .description("My API description")
-        .build();
-    Ok(json_response!(spec))
-}
-```
-
-### How-To Guides
-
-Step-by-step guides for common tasks:
-
-- **[Bring your own everything](guides/bring-your-own.md)** - Use Toxi with sqlx, diesel, sea-orm or your own data layer, and no toxi-db
-- **[Building a Fullstack Application](guides/fullstack.md)** - Create a complete web app with Toxi
-- **[CLI Tool Usage](guides/cli.md)** - Master the Toxi command-line interface
-- **[Static File Serving](guides/static-files.md)** - Serve static assets efficiently
-- **[Authorization & Access Control](guides/authorization.md)** - Implement RBAC/PBAC
-- **[API Key Authentication](guides/api-keys.md)** - Secure your API with key-based auth
-
-### Project Status
-
-- **[Implementation Status](../STATUS.md)** - Current feature completeness and progress
-
-##  Demo Application
-
-The `examples/demo-app` directory contains a complete full-stack application showcasing:
-- **Database Integration**: SQLite with migrations.
-- **Authentication**: JWT-based auth.
-- **Templates**: Beautiful UI with server-side rendering.
-- **API Docs**: Auto-generated OpenAPI documentation.
-
-### Running the Demo
 ```bash
-cd examples/demo-app
-cargo run
-```
-Visit `http://localhost:8080` to see it in action!
+cargo install toxi-cli
 
-##  Advanced Usage
+toxi new myapp --type bare       # one main.rs, nothing prescribed
+toxi new myapp --type api        # REST layout with models and migrations
+toxi new myapp --type fullstack  # the above plus templates and public/
 
-### Middleware
-```rust
-use toxi::middleware::{CorsLayer, LoggerLayer};
-
-let app = Toxi::new()
-    .layer(LoggerLayer::new())
-    .layer(CorsLayer::permissive());
+cd myapp
+toxi dev
 ```
 
-### Error Handling
-Handlers return `Result<Response, Error>`. Errors propagate through middleware and are converted to appropriate HTTP responses.
-
-##  Contributing
-We welcome contributions! Please see [CONTRIBUTING.md](../CONTRIBUTING.md) for details.
-
----
-Built by the Toxi Team
+`--type bare` is the shortest route to a working server and the best
+place to start reading.

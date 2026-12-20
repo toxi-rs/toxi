@@ -48,12 +48,20 @@ when it can, or `AnyResult<Response>` when it wants `?` to work on an
 error Toxi has never heard of:
 
 ```rust
+use toxi::prelude::*;
+
+#[derive(Serialize, sqlx::FromRow)]
+struct Widget {
+    id: i64,
+    name: String,
+}
+
 async fn health() -> Response {
     Response::json_val(json!({"status": "ok"}))
 }
 
 async fn show(State(pool): State<SqlitePool>) -> AnyResult<Response> {
-    let w: Widget = sqlx::query_as("select * from widgets where id = 1")
+    let w: Widget = sqlx::query_as("select id, name from widgets where id = 1")
         .fetch_one(&pool)
         .await?;
     Ok(Response::json(w))
