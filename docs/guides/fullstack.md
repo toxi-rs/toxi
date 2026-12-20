@@ -1,222 +1,485 @@
-# Fullstack Web Development with Toxi
+# Fullstack
 
-Build complete fullstack applications with server-side rendering, authentication, and database integration.
+A server-rendered app, end to end: configuration, shared state, a model, routes,
+templates, static files, a form post and the server that runs it. The example
+is a notes app on SQLite, and every piece below belongs in one `src/main.rs`.
 
-## Installation
-
-```toml
-[dependencies]
-toxi = { version = "4", features = ["full"] }
-# or specify features:
-toxi = { version = "4", features = ["database", "auth", "templates", "queue", "cache"] }
-```
-
-## Complete Example: Blog Application
-
-### Project Setup
+## The project
 
 ```bash
-cargo new blog
-cd blog
-cargo add toxi
-cargo add tokio --features full
-cargo add serde --features derive
+cargo new notes
+cd notes
+mkdir -p templates public/css
 ```
 
-### Main Application
+```toml
+# Cargo.toml
+[dependencies]
+toxi = "4"
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+```
+
+`toxi = "4"` brings `database`, `auth`, `templates` and `utils`. That is what
+this app uses. `features = ["full"]` adds the rest: queues, cache, realtime,
+mail, storage, GraphQL, plugins, OpenAPI, every tower-http layer and the sqlx
+macros.
+
+```toml
+# toxi.toml
+[server]
+host = "127.0.0.1"
+port = 3000
+
+[database]
+url = "sqlite://./notes.db"
+```
+
+`Config::load()` reads this file and copies each table key into the process
+environment unless one is already set, so `[database] url` is also available as
+`DATABASE_URL`. A deployment overrides any of it with real environment
+variables.
+
+## The model
+
+`#[derive(Model)]` needs `sqlx::FromRow` alongside it and an `id` field. The
+table name comes from `#[model(table = "...")]`, and without it the name is the
+struct name lowercased with an `s` on the end.
 
 ```rust
 use toxi::prelude::*;
-use toxi::db::DbPool;
-use toxi::template::*;
+use toxi::db::sqlx;
 
-#[tokio::main]
-async fn main() -> Result<()> {
-    // Database
-    let db = DbPool::connect(&std::env::var("DATABASE_URL")?).await?;
-    
-    // Template engine
-    let mut templates = TemplateEngine::new();
-    templates.load_dir("templates")?;
-    
-    // Routes
-    let mut app = Router::new();
-    
-    // Public routes
-    app.get("/", home);
-    app.get("/posts/:id", show_post);
-    
-    // Auth routes
-    app.get("/login", login_form);
-    app.post("/login", login);
-    
-    // Protected routes
-    app.get("/posts/new", new_post_form).middleware(AuthMiddleware);
-    app.post("/posts", create_post).middleware(AuthMiddleware);
-    
-    // Middleware
-    let app = ServiceBuilder::new()
-        .layer(LoggerLayer)
-        .layer(CorsLayer::permissive())
-        .service(app);
-    
-    Server::new(app).listen("127.0.0.1:3000".parse()?).await
+#[derive(Model, sqlx::FromRow, Serialize)]
+#[model(table = "notes")]
+struct Note {
+    id: i64,
+    body: String,
+    created_at: i64,
 }
 ```
 
-### Models
+`created_at` is filled in on `create`, as a Unix timestamp for `i64` or a
+`DateTime<Utc>` for the chrono type. An `updated_at` field is kept current on
+every write, and an `Option` `deleted_at` turns `delete` into a soft delete.
+
+`Serialize` is there so the whole row can go into a template context.
+
+## State
+
+Everything handlers share goes in one struct. It is cloned per request, so hold
+cheap handles: `DbPool` and `TemplateContext` are both `Clone` and share their
+insides.
 
 ```rust
-use toxi::db::*;
+use toxi::prelude::*;
+use toxi::template::TemplateContext;
 
-#[derive(Model, Serialize, Deserialize)]
-#[table_name = "users"]
-struct User {
-    id: i64,
-    name: String,
-    email: String,
-    password_hash: String,
-}
-
-#[derive(Model, Serialize, Deserialize)]
-#[table_name = "posts"]
-struct Post {
-    id: i64,
-    user_id: i64,
-    title: String,
-    content: String,
-    published: bool,
-    created_at: DateTime<Utc>,
+#[derive(Clone)]
+struct AppState {
+    db: DbPool,
+    templates: TemplateContext,
 }
 ```
 
-### Controllers
+`app.router_mut().with_state(state)` registers it, and handlers pull it out
+with the `State` extractor.
+
+## Reading
+
+`Model::query()` builds a typed query. `fetch_all` runs it.
 
 ```rust
-async fn home(State(db): State<Database>) -> Result<Response> {
-    let posts = Post::where_eq(&db, "published", true)
-        .order_by("created_at", "DESC")
-        .get()
-        .await?;
-    
-    let html = templates.render("home.html", context! {
-        posts: posts
-    }).await?;
-    
-    Ok(Response::html(html))
+use toxi::prelude::*;
+use toxi::db::sqlx;
+use toxi::template::{Context, TemplateContext};
+
+#[derive(Model, sqlx::FromRow, Serialize)]
+#[model(table = "notes")]
+struct Note {
+    id: i64,
+    body: String,
+    created_at: i64,
 }
 
-async fn show_post(
-    Path(params): Path<HashMap<String, String>>,
-    State(db): State<Database>,
-) -> Result<Response> {
-    let id = params.get("id").unwrap().parse()?;
-    let post = Post::find(&db, id).await?;
-    let author = User::find(&db, post.user_id).await?;
-    
-    let html = templates.render("post.html", context! {
-        post: post,
-        author: author
-    }).await?;
-    
-    Ok(Response::html(html))
+#[derive(Clone)]
+struct AppState {
+    db: DbPool,
+    templates: TemplateContext,
 }
 
-async fn create_post(
-    auth: Auth,
-    Json(data): Json<CreatePostRequest>,
-    State(db): State<Database>,
-) -> Result<Response> {
-    let post = Post {
-        user_id: auth.user.id,
-        title: data.title,
-        content: data.content,
-        published: false,
-        ..Default::default()
-    };
-    
-    post.save(&db).await?;
-    
-    Ok(Response::redirect("/posts"))
+async fn index(State(state): State<AppState>) -> Result<Response> {
+    let notes = Note::query()
+        .order_by("created_at", SortDirection::Desc)
+        .limit(50)
+        .fetch_all(&state.db)
+        .await
+        .map_err(Error::internal)?;
+
+    let mut ctx = Context::new();
+    ctx.set("notes", &notes);
+    ctx.set("count", notes.len());
+
+    let html = state
+        .templates
+        .render("notes.html", &ctx)
+        .map_err(Error::internal)?;
+
+    Ok(Response::html(html))
 }
 ```
 
-### Templates
+`Error::internal(e)` turns any error into a 500 and keeps the source in the
+chain. A handler can also declare its own error type, `Result<Response, MyError>`
+for any `MyError: Into<toxi::Error>`, or `AnyResult<Response>` to let `?` take
+anything at all.
 
-`templates/home.html`:
+## Writing: a form post
+
+`Form<T>` reads an `application/x-www-form-urlencoded` body, which is what an
+HTML form sends. Answer it with a 303 so the browser follows with a GET and a
+reload does not post again.
+
+```rust
+use toxi::prelude::*;
+use toxi::db::sqlx;
+use toxi::HeaderValue;
+
+#[derive(Model, sqlx::FromRow)]
+#[model(table = "notes")]
+struct Note {
+    id: i64,
+    body: String,
+    created_at: i64,
+}
+
+#[derive(Deserialize)]
+struct NewNote {
+    body: String,
+}
+
+#[derive(Clone)]
+struct AppState {
+    db: DbPool,
+}
+
+fn redirect(location: &'static str) -> Response {
+    let mut res = Response::ok();
+    *res.status_mut() = StatusCode::SEE_OTHER;
+    res.headers_mut().insert("location", HeaderValue::from_static(location));
+    res
+}
+
+async fn create(State(state): State<AppState>, Form(form): Form<NewNote>) -> Result<Response> {
+    let body = form.body.trim();
+    if body.is_empty() || body.len() > 500 {
+        return Err(Error::BadRequest("a note is 1 to 500 characters".to_string()));
+    }
+
+    let mut note = Note { id: 0, body: body.to_string(), created_at: 0 };
+    note.create(&state.db).await.map_err(Error::internal)?;
+
+    Ok(redirect("/"))
+}
+```
+
+`id` and `created_at` are placeholders: the database assigns the id and the
+derive stamps the timestamp.
+
+Extractors run left to right, and at most one of them may read the body, so
+`State` and `Cookies` come before `Form` or `Json`.
+
+## Templates
+
+A layout with the regions pages fill in:
+
 ```html
-<!DOCTYPE html>
-<html>
+<!-- templates/base.html -->
+<!doctype html>
+<html lang="en">
 <head>
-    <title>My Blog</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Notes{% endblock %}</title>
+  <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
-    <h1>Latest Posts</h1>
-    {% for post in posts %}
-    <article>
-        <h2><a href="/posts/{{ post.id }}">{{ post.title }}</a></h2>
-        <p>{{ post.created_at }}</p>
-    </article>
-    {% endfor %}
+  <main>{% block content %}{% endblock %}</main>
 </body>
 </html>
 ```
 
-### Background Jobs
+```html
+<!-- templates/notes.html -->
+{% extends "base.html" %}
+{% block title %}Your notes{% endblock %}
+{% block content %}
+<h1>Your notes ({{ count }})</h1>
+
+<form method="post" action="/notes">
+  <input name="body" maxlength="500" placeholder="Write a note" required>
+  <button>Add</button>
+</form>
+
+{% if notes %}
+<ul>
+  {% for note in notes %}
+  <li>{{ note.body }} <small>{{ note.created_at }}</small></li>
+  {% endfor %}
+</ul>
+{% else %}
+<p>Nothing here yet.</p>
+{% endif %}
+{% endblock %}
+```
+
+Values are HTML-escaped, so a note containing markup shows as text. The full
+language is in [Templating](templating.md).
+
+## Static files
+
+```css
+/* public/css/style.css */
+body { font-family: system-ui, sans-serif; background: #f6f6f4; color: #1c1c1c; }
+main { max-width: 32rem; margin: 3rem auto; padding: 0 1rem; }
+li { padding: 0.5rem 0; border-bottom: 1px solid #ddd; }
+```
+
+`toxi::template::serve_static` serves the `public` folder, so `/css/style.css`
+comes from `public/css/style.css`. It goes on a catch-all route, registered
+last, because routes match in order. More in [Static files](static-files.md).
+
+## Wiring it up
 
 ```rust
-use toxi::queue::*;
+use toxi::prelude::*;
+use toxi::db::sqlx;
+use toxi::template::{Context, TemplateContext};
+use toxi::HeaderValue;
 
-#[derive(Serialize, Deserialize)]
-struct SendWelcomeEmail {
-    user_id: i64,
+#[derive(Model, sqlx::FromRow, Serialize)]
+#[model(table = "notes")]
+struct Note {
+    id: i64,
+    body: String,
+    created_at: i64,
 }
 
-#[async_trait]
-impl Job for SendWelcomeEmail {
-    async fn perform(&self) -> JobResult {
-        let user = User::find(&db, self.user_id).await?;
-        send_email(&user.email, "Welcome!", "Thanks for joining!").await?;
-        Ok(())
+#[derive(Deserialize)]
+struct NewNote {
+    body: String,
+}
+
+#[derive(Clone)]
+struct AppState {
+    db: DbPool,
+    templates: TemplateContext,
+}
+
+const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    body TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+)";
+
+fn redirect(location: &'static str) -> Response {
+    let mut res = Response::ok();
+    *res.status_mut() = StatusCode::SEE_OTHER;
+    res.headers_mut().insert("location", HeaderValue::from_static(location));
+    res
+}
+
+async fn index(State(state): State<AppState>) -> Result<Response> {
+    let notes = Note::query()
+        .order_by("created_at", SortDirection::Desc)
+        .limit(50)
+        .fetch_all(&state.db)
+        .await
+        .map_err(Error::internal)?;
+
+    let mut ctx = Context::new();
+    ctx.set("count", notes.len());
+    ctx.set("notes", &notes);
+
+    let html = state
+        .templates
+        .render("notes.html", &ctx)
+        .map_err(Error::internal)?;
+
+    Ok(Response::html(html))
+}
+
+async fn create(State(state): State<AppState>, Form(form): Form<NewNote>) -> Result<Response> {
+    let body = form.body.trim();
+    if body.is_empty() || body.len() > 500 {
+        return Err(Error::BadRequest("a note is 1 to 500 characters".to_string()));
+    }
+
+    let mut note = Note { id: 0, body: body.to_string(), created_at: 0 };
+    note.create(&state.db).await.map_err(Error::internal)?;
+
+    Ok(redirect("/"))
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let config = Config::load().map_err(|e| Error::InternalServerError(e.to_string()))?;
+
+    let db = DbPool::connect(&config.database.url).await.map_err(Error::internal)?;
+    db.execute(SCHEMA).await.map_err(Error::internal)?;
+
+    let state = AppState {
+        db,
+        templates: TemplateContext::new("templates"),
+    };
+
+    let mut app = Application::new(config);
+    app.router_mut().with_state(state);
+
+    app.router_mut().get("/", index);
+    app.router_mut().post("/notes", create);
+    app.router_mut().get("/api/health", || async {
+        Response::json_val(json!({ "status": "ok" }))
+    });
+
+    // Last: a catch-all shadows every route after it.
+    app.router_mut().get("/*", toxi::template::serve_static);
+
+    app.run().await
+}
+```
+
+`Application::run` reads the host and port from the config and serves. A
+closure handler returns the response itself: with no declared return type, a
+bare `Ok(..)` leaves the error type unknown.
+
+`CREATE TABLE IF NOT EXISTS` at startup keeps the example in one file. A real
+project uses migration files and `toxi migrate`, covered in
+[CLI](cli.md) and [Database](database.md).
+
+## Middleware
+
+Layers that wrap the whole router go through a `ServiceBuilder`, and the result
+is what `Server` runs. CORS is configured on the server rather than as a layer:
+
+```rust
+use toxi::prelude::*;
+use toxi::middleware::CompressLayer;
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let config = Config::load().map_err(|e| Error::InternalServerError(e.to_string()))?;
+    let addr: std::net::SocketAddr = format!("{}:{}", config.server.host, config.server.port)
+        .parse()
+        .map_err(|e| Error::InternalServerError(format!("bad address: {e}")))?;
+
+    let mut app = Application::new(config);
+    app.router_mut().get("/", || async { Response::text("hello") });
+
+    let service = ServiceBuilder::new()
+        .layer(LoggerLayer)
+        .layer(CompressLayer::new())
+        .service(app.into_router());
+
+    Server::new(service)
+        .with_cors(CorsConfig::permissive())
+        .listen(addr)
+        .await
+}
+```
+
+`CorsConfig` is also available on the router itself, which keeps the headers on
+every response including preflight:
+
+```rust
+use toxi::prelude::*;
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let mut router = Router::new().with_cors(
+        CorsConfig::permissive()
+            .allow_origin("https://example.com")
+            .allow_header("Content-Type")
+            .credentials(),
+    );
+    router.get("/api/health", || async { Response::text("ok") });
+
+    let addr: std::net::SocketAddr = "127.0.0.1:3000".parse().unwrap();
+    Server::new(router).listen(addr).await
+}
+```
+
+Per-route work, an API key check or a request tag, is a `tower::Layer` whose
+service implements `Endpoint`. `Router::layer` applies it to every route
+registered after it:
+
+```rust
+use toxi::prelude::*;
+use toxi::middleware::tower::Layer;
+use toxi::router::Endpoint;
+use std::future::Future;
+use std::pin::Pin;
+
+struct RequireKey<S>(S);
+
+impl<S: Endpoint> Endpoint for RequireKey<S> {
+    fn call(&self, req: Request) -> Pin<Box<dyn Future<Output = Result<Response>> + Send>> {
+        if req.headers().contains_key("x-api-key") {
+            self.0.call(req)
+        } else {
+            Box::pin(async { Err(Error::Unauthorized("missing api key".to_string())) })
+        }
     }
 }
 
-// Enqueue after user registration
-queue.enqueue(JobWrapper::new(&SendWelcomeEmail {
-    user_id: new_user.id
-})?).await?;
-```
+struct RequireKeyLayer;
 
-### File Uploads
+impl<S> Layer<S> for RequireKeyLayer {
+    type Service = RequireKey<S>;
+    fn layer(&self, inner: S) -> Self::Service {
+        RequireKey(inner)
+    }
+}
 
-```rust
-use toxi::storage::*;
+#[tokio::main]
+async fn main() -> Result<()> {
+    let mut public = Router::new();
+    public.get("/", || async { Response::text("open") });
 
-async fn upload_avatar(
-    auth: Auth,
-    multipart: Multipart,
-    State(storage): State<Storage>,
-) -> Result<Response> {
-    let file = multipart.file("avatar").await?;
-    
-    let path = storage.put(
-        &format!("avatars/{}.jpg", auth.user.id),
-        file.data
-    ).await?;
-    
-    Ok(Json(json!({ "url": path })))
+    let mut guarded = Router::new().layer(RequireKeyLayer);
+    guarded.get("/admin", || async { Response::text("secret") });
+
+    let addr: std::net::SocketAddr = "127.0.0.1:3000".parse().unwrap();
+    Server::new(guarded).listen(addr).await
 }
 ```
 
-## Best Practices
+Routes registered before the `layer` call do not carry it, so apply layers
+first and register routes after.
 
-1. **Separate concerns**: Models, Controllers, Views
-2. **Use middleware**: Auth, CORS, logging
-3. **Background jobs**: For slow operations
-4. **Caching**: For frequently accessed data
-5. **Validation**: Validate all input
-6. **Security**: Use CSRF protection, sanitize HTML
+## Running it
 
-## Deploy
+```bash
+cargo run
+```
 
-See the [Deployment Guide](deployment.md) for production deployment.
+```text
+notes listening on http://127.0.0.1:3000
+```
+
+Open `http://127.0.0.1:3000`, add a note, reload. Then the JSON route:
+
+```bash
+curl localhost:3000/api/health
+# {"status":"ok"}
+```
+
+## Before it goes public
+
+- Sign-in and sessions: [Authentication](authentication.md), with roles and
+  permissions in [Authorization](authorization.md).
+- Machine callers: [API keys](api-keys.md).
+- Slow work off the request path: [Background jobs](background-jobs.md).
+- Live updates: [Realtime](realtime.md).
+- Migration files instead of startup DDL: [CLI](cli.md).
+- Your own data layer in place of the ORM: [Bring your own](bring-your-own.md).

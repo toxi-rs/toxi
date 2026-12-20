@@ -1,268 +1,358 @@
-# Getting Started with Toxi
+# Getting started
 
-This guide will help you build your first web application with Toxi.
+A server, a handful of routes, and the three shapes a handler can take.
+Nothing here needs a database.
 
-## Installation
+## Install
 
-### Prerequisites
-
-- Rust 1.70 or higher
-- Cargo package manager
-
-### Create a New Project
+Rust 1.75 or newer.
 
 ```bash
-cargo new my-toxi-app
-cd my-toxi-app
+cargo new my-app
+cd my-app
 ```
-
-### Add Toxi
-
-Add Toxi to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-toxi = "4"
+toxi = { version = "4", default-features = false }
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
 ```
 
-## Your First Route
+`default-features = false` gives you HTTP, routing and extractors and
+nothing else. The default set adds `database`, `auth`, `templates` and
+`utils`; `features = ["full"]` adds every optional crate. There is a
+table of them at the bottom of this page.
 
-Replace the contents of `src/main.rs`:
+`toxi new my-app --type bare` writes this same starting point for you,
+with a `toxi.toml` and a test file. The CLI is `cargo install toxi-cli`,
+and the binary it installs is called `toxi`.
+
+## A first server
 
 ```rust
 use toxi::prelude::*;
 
+async fn hello() -> Response {
+    Response::text("Hello, Toxi!")
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
-    let mut app = Router::new();
-    
-    app.get("/", hello);
-    app.get("/users/:id", get_user);
-    
-    println!("Server running on http://127.0.0.1:3000");
-    
-    Server::new(app)
-        .listen("127.0.0.1:3000".parse().unwrap())
-        .await
-}
+    let config = Config::load().map_err(|e| Error::InternalServerError(e.to_string()))?;
+    println!(
+        "listening on http://{}:{}",
+        config.server.host, config.server.port
+    );
 
-async fn hello(_req: ToxiRequest) -> Result<ToxiResponse> {
-    Ok(Response::text("Hello, Toxi!"))
-}
-
-async fn get_user(Path(params): Path<std::collections::HashMap<String, String>>) -> Result<ToxiResponse> {
-    let user_id = params.get("id").unwrap();
-    Ok(ToxiResponse::text(format!("User ID: {}", user_id)))
+    let mut app = Application::new(config);
+    app.router_mut().get("/", hello);
+    app.run().await
 }
 ```
-
-### Run Your App
 
 ```bash
 cargo run
+curl localhost:3000/
 ```
 
-Visit `http://localhost:3000` in your browser!
+`Config::load` reads `toxi.toml` and the environment. With neither, it
+falls back to `127.0.0.1:3000`. `Application` holds the config and a
+`Router`; `run` reads the host and port out of the config and serves.
 
-## JSON API Example
+## What a handler returns
 
-Let's create a simple JSON API:
+Three shapes, chosen per handler. They mix freely in one router.
+
+A handler that cannot fail returns the response:
 
 ```rust
 use toxi::prelude::*;
-use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Serialize, Deserialize)]
-struct User {
-    id: i64,
-    name: String,
-    email: String,
+async fn health() -> Response {
+    Response::json_val(json!({ "status": "ok" }))
+}
+```
+
+A handler with its own error type returns it. One `From` impl decides
+what status each case answers with, and the handler never mentions a
+framework type:
+
+```rust
+use toxi::prelude::*;
+
+#[derive(Debug, thiserror::Error)]
+enum AppError {
+    #[error("no widget {0}")]
+    Missing(u64),
 }
 
-#[tokio::main]
-async fn main() -> Result<()> {
-    let mut app = Router::new();
-    
-    app.get("/api/users", list_users);
-    app.get("/api/users/:id", get_user);
-    app.post("/api/users", create_user);
-    
-    Server::new(app)
-        .listen("127.0.0.1:3000".parse().unwrap())
-        .await
+impl From<AppError> for Error {
+    fn from(err: AppError) -> Self {
+        match err {
+            AppError::Missing(_) => Error::NotFound(err.to_string()),
+        }
+    }
 }
 
-async fn list_users(_req: ToxiRequest) -> Result<Json<Vec<User>>> {
-    let users = vec![
-        User { id: 1, name: "Alice".into(), email: "alice@example.com".into() },
-        User { id: 2, name: "Bob".into(), email: "bob@example.com".into() },
-    ];
-    Ok(Json(users))
+async fn widget() -> std::result::Result<Response, AppError> {
+    Err(AppError::Missing(1))
 }
+```
 
-async fn get_user(Path(params): Path<std::collections::HashMap<String, String>>) -> Result<Json<User>> {
-    let id = params.get("id").unwrap().parse().unwrap();
-    Ok(Json(User {
-        id,
-        name: "Alice".into(),
-        email: "alice@example.com".into(),
-    }))
+A handler that talks to a library Toxi has never heard of returns
+`AnyResult`, and `?` works on whatever that library hands back:
+
+```rust
+use toxi::prelude::*;
+
+async fn scratch() -> AnyResult<Response> {
+    let body = std::fs::read_to_string("Cargo.toml")?;
+    Ok(Response::text(body.lines().take(1).collect::<String>()))
+}
+```
+
+`AnyResult` answers 500. A Toxi `Error` sent through it keeps its own
+status, so `Err(Error::NotFound(..))?` is still a 404. To pick a status
+for a foreign error, use `Error::with_status(StatusCode::CONFLICT, err)`,
+which keeps the original in the source chain.
+
+`Result<Response>` is still there and is still the common case:
+`Result<T>` means `Result<T, toxi::Error>`.
+
+A closure handler needs its return type to be inferable. Return the
+response rather than a bare `Ok(..)`:
+
+```rust
+use toxi::prelude::*;
+
+fn routes(router: &mut Router) {
+    router.get("/ping", || async { Response::text("pong") });
+}
+```
+
+## Extractors
+
+A handler takes up to twelve extractors, and they run left to right.
+`Json<T>`, `Form<T>` and `Body<T>` each read the request body, so use at
+most one of them per handler.
+
+```rust
+use toxi::prelude::*;
+
+#[derive(Deserialize)]
+struct UserPath {
+    id: u32,
 }
 
 #[derive(Deserialize)]
-struct CreateUserRequest {
-    name: String,
-    email: String,
+struct Search {
+    #[serde(default)]
+    q: String,
 }
 
-async fn create_user(Json(data): Json<CreateUserRequest>) -> Result<Json<User>> {
-    Ok(Json(User {
-        id: 3,
-        name: data.name,
-        email: data.email,
-    }))
+#[derive(Deserialize)]
+struct NewTodo {
+    title: String,
+}
+
+#[derive(Serialize)]
+struct Todo {
+    id: u32,
+    title: String,
+}
+
+// /users/:id
+async fn get_user(Path(path): Path<UserPath>) -> Result<Response> {
+    if path.id == 1 {
+        Ok(Response::json_val(json!({ "id": 1, "name": "Ann" })))
+    } else {
+        Err(Error::NotFound(format!("no user {}", path.id)))
+    }
+}
+
+// /search?q=...
+async fn search(Query(params): Query<Search>) -> Result<Response> {
+    Ok(Response::json_val(json!({ "query": params.q })))
+}
+
+// POST /todos
+async fn create_todo(Json(input): Json<NewTodo>) -> Result<Response> {
+    let todo = Todo { id: 1, title: input.title };
+    let mut response = Response::json(&todo);
+    *response.status_mut() = StatusCode::CREATED;
+    Ok(response)
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let mut app = Application::new(Config::default());
+    let router = app.router_mut();
+    router.get("/users/:id", get_user);
+    router.get("/search", search);
+    router.post("/todos", create_todo);
+    app.run().await
 }
 ```
 
-## Using Middleware
+The prelude also exports `Request`, so a handler can take the raw
+request: `async fn h(req: Request) -> Result<Response>`.
 
-Add CORS and logging:
+The router parses each `:param` as an integer or a float when it can and
+as a string otherwise, so a `Path<T>` with a `String` field fails with a
+400 on an all-digit segment. Use a numeric type for numeric ids.
+
+The most specific route wins whatever order you registered them in, so
+`/users/new` beats `/users/:id`. A `HEAD` falls back to the `GET`
+handler. An unmatched path is a 404; a path that exists under another
+method is a 405.
+
+## Errors
+
+Every `Error` variant carries a status: `BadRequest` 400, `Unauthorized`
+401, `Forbidden` 403, `NotFound` 404, `MethodNotAllowed` 405, `Conflict`
+409, `Validation` 422, `RateLimited` 429, `InternalServerError` 500,
+`ServiceUnavailable` 503. The client gets a JSON body `{"error": "..."}`.
+
+## Shared state
+
+`with_state` stores one value per type and `State<T>` asks for it back.
+The value has to be `Clone + Send + Sync + 'static`.
+
+```rust
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use toxi::prelude::*;
+
+#[derive(Clone)]
+struct Counter(Arc<AtomicU64>);
+
+async fn hits(State(counter): State<Counter>) -> Result<Response> {
+    let n = counter.0.fetch_add(1, Ordering::Relaxed) + 1;
+    Ok(Response::json_val(json!({ "hits": n })))
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let mut app = Application::new(Config::default());
+    app.router_mut().with_state(Counter(Arc::new(AtomicU64::new(0))));
+    app.router_mut().get("/hits", hits);
+    app.run().await
+}
+```
+
+State is looked up by type at request time. Ask for a type nobody
+registered and you get a 500, not a compile error.
+
+## Middleware
+
+`Application` is a convenience over `Server::new(router).listen(addr)`.
+When you want layers around the router, take the router out and wrap it.
 
 ```rust
 use toxi::prelude::*;
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let mut app = Router::new();
-    app.get("/", hello);
-    
-    // Add middleware
-    let app = ServiceBuilder::new()
+    let config = Config::load().map_err(|e| Error::InternalServerError(e.to_string()))?;
+    let addr: std::net::SocketAddr = format!("{}:{}", config.server.host, config.server.port)
+        .parse()
+        .map_err(|e| Error::InternalServerError(format!("bad address: {e}")))?;
+
+    let mut app = Application::new(config);
+    app.router_mut().get("/", || async { Response::text("hi") });
+
+    let service = ServiceBuilder::new()
         .layer(LoggerLayer)
-        .layer(CorsLayer::permissive())
-        .service(app);
-    
-    Server::new(app)
-        .listen("127.0.0.1:3000".parse().unwrap())
+        .service(app.into_router());
+
+    Server::new(service)
+        .with_cors(CorsConfig::permissive())
+        .listen(addr)
         .await
 }
 ```
 
-## Next Steps
+A layer in a `ServiceBuilder` here speaks Toxi's own request and response
+types, so the ones that fit are `toxi-middleware`'s: `LoggerLayer`,
+`MetricsLayer`, `CacheLayer` and the rest. CORS goes on the server
+instead, as a `CorsConfig`: `Server::with_cors` adds the headers to every
+response, error responses included. `CorsConfig::permissive()`,
+`restrictive()` and the `allow_origin` / `allow_method` / `allow_header`
+builders cover the usual cases.
 
-- [Database Guide](database.md) - Learn about the ORM
-- [Authentication Guide](authentication.md) - Add user authentication
-- [Background Jobs](background-jobs.md) - Process async tasks
-- [Testing Guide](testing.md) - Test your application
+`LoggerLayer` writes through the `log` crate, so install a logger
+(`tracing_subscriber::fmt().init()`, say) or nothing prints. `println!`
+is the simplest way to show your own startup line.
 
-## Using the CLI Tool
+`Server::listen` stops on Ctrl-C or SIGTERM: it stops accepting, waits
+for in-flight requests, and returns `Ok(())`.
 
-Install the `toxi-cli` package to get the `toxi` executable:
+## Features
+
+`toxi = "4"` is `database`, `auth`, `templates` and `utils`.
+
+| Feature | What it adds |
+|---|---|
+| `database` | `toxi::db`, the `Model` derive, and auth's RBAC and API keys |
+| `auth` | JWT, sessions, password hashing, TOTP |
+| `auth-oauth2` | the OAuth2 client and provider |
+| `auth-redis` | the Redis session store |
+| `templates` | server-side rendering and the static file server |
+| `utils` | string, date, validation and metrics helpers |
+| `queue` | background jobs |
+| `cache` | in-memory and Redis caching |
+| `realtime` | the WebSocket registry, rooms, SSE, pub/sub |
+| `ws` | WebSocket frame handling in `toxi-core` |
+| `mail` | SMTP |
+| `storage` | local file storage |
+| `storage-s3` | the S3 backend |
+| `security` | crypto primitives and the HTML sanitizer |
+| `graphql` | GraphQL types |
+| `plugin` | the plugin lifecycle |
+| `openapi` | OpenAPI spec building |
+| `tower-http-full` | every tower-http layer, and `CompressionLayer` |
+| `sqlx-full` | `sqlx::query!`, `query_as!` and `migrate!` |
+| `grpc` | unary gRPC over the HTTP/2 paths |
+| `http3` | the QUIC listener |
+| `full` | everything above except `grpc`, `http3` and `ws` |
+
+```toml
+# roughly everything
+toxi = { version = "4", features = ["full"] }
+
+# pick and choose
+toxi = { version = "4", features = ["database", "auth", "queue"] }
+
+# HTTP only
+toxi = { version = "4", default-features = false }
+```
+
+## The CLI
 
 ```bash
 cargo install toxi-cli
-```
 
-Create and run a project:
+toxi new myapp --type bare      # one main.rs, nothing prescribed
+toxi new myapp --type api       # REST layout, models and migrations
+toxi new myapp --type fullstack # the above plus templates and public/
 
-```bash
-toxi new myapp --type fullstack
 cd myapp
-toxi migrate
 toxi dev
 ```
 
-Generate code:
+`toxi generate` scaffolds a model, controller, route, middleware,
+service, validator, job, policy, event, migration or seeder. `toxi
+doctor` checks the environment. See the [CLI guide](cli.md).
 
-```bash
-toxi generate model User
-toxi generate model Profile display_name:string
-toxi generate controller UserController
-toxi generate middleware AuthMiddleware
-toxi generate route users
-toxi generate service Billing
-toxi generate validator CreateUser
-toxi generate job SendDigest
-toxi generate policy Post
-toxi generate event UserSignedUp
-toxi generate migration create_users_table
-toxi generate seeder users_seed
-```
+## Next
 
-## Feature Flags
-
-Use only what you need:
-
-```toml
-# Full framework (default)
-[dependencies]
-toxi = "4"
-
-# Minimal (HTTP only)
-[dependencies]
-toxi = { version = "4", default-features = false }
-
-# Custom features
-[dependencies]
-toxi = { version = "4", features = ["database", "auth", "queue"] }
-```
-
-Available features:
-- `database` - ORM and migrations
-- `auth` - Authentication and authorization
-- `queue` - Background job processing
-- `cache` - Caching support
-- `realtime` - WebSocket features
-- `templates` - Server-side rendering
-- `mail` - Email sending
-- `storage` - File storage
-
-## Common Patterns
-
-### State Management
-
-```rust
-use std::sync::Arc;
-
-#[derive(Clone)]
-struct AppState {
-    db: Arc<Database>,
-}
-
-app.get("/", |State(state): State<AppState>| async move {
-    // Use state.db
-    Ok(Response::text("OK"))
-});
-```
-
-### Error Handling
-
-```rust
-async fn handler() -> Result<ToxiResponse> {
-    let data = fetch_data().await?;  // ? operator works
-    Ok(Json(data))
-}
-```
-
-## Troubleshooting
-
-**Port already in use:**
-```bash
-# Change the port
-Server::new(app).listen("127.0.0.1:8080".parse()?).await
-```
-
-**Dependency errors:**
-```bash
-cargo clean
-cargo update
-cargo build
-```
-
-## Resources
-
-- [API Documentation](https://docs.rs/toxi)
-- [GitHub Repository](https://github.com/toxi-rs/toxi)
-- [Example Applications](https://github.com/toxi-rs/toxi/tree/main/examples)
+- [Bring your own everything](bring-your-own.md) for sqlx, diesel, sea-orm
+  or no ORM at all
+- [Database](database.md) for the built-in ORM
+- [Templating](templating.md) and [Static files](static-files.md)
+- [Authentication](authentication.md), [Authorization](authorization.md),
+  [API keys](api-keys.md)
+- [Background jobs](background-jobs.md)
+- [Real-time](realtime.md)
+- [Fullstack](fullstack.md) puts the pieces together
