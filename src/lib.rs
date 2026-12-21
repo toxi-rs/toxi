@@ -136,6 +136,11 @@ pub use toxi_core::*;
 /// Re-export the `extract` module from [`toxi_core`].
 pub use toxi_core::extract;
 
+/// [`toxi_core`] itself, for the corners the flattened re-exports above do
+/// not name. `toxi::core::server::GracefulShutdown`, say, or
+/// `toxi::core::types::BodyError`.
+pub use toxi_core as core;
+
 /// Re-export [`toxi_middleware`] as `middleware`.
 pub use toxi_middleware as middleware;
 
@@ -232,8 +237,11 @@ pub mod prelude {
         StatusCode, mpsc, BodyExt,
         ListenAddr, Params, ParamValue,
         CorsConfig, HttpVersion,
-        extract::{Json, Path, Query, State, FromRequest, Form, Cookies, Body, WebSocketUpgrade, PathParams},
+        extract::{Json, Path, Query, State, FromRequest, Form, Cookies, RawBody, WebSocketUpgrade, PathParams},
     };
+
+    /// The body type, and the pieces for producing one as it goes.
+    pub use toxi_core::types::{Body, BodyClosed, BodyError, BodySender};
 
     // Middleware
     /// Middleware types: `ServiceBuilder`, `LoggerLayer`, `CorsLayer`,

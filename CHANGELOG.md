@@ -8,6 +8,8 @@ which remains the full documentation hub.
 
 ### Added
 
+- `toxi::core`, a re-export of `toxi-core` itself. The facade flattens the parts it knows about, and anything it did not name was unreachable: an application depending on `toxi` could not write `toxi_core::` because it does not depend on that crate directly.
+- The body type and the streaming pieces in the prelude: `Body`, `BodySender`, `BodyError` and `BodyClosed`. toxi-core 4.0.0 can stream a response body, and none of it could be named through the facade, so the fix was unusable by anyone depending on `toxi`. `examples/sse.rs` is a Server-Sent Events endpoint and a browser client, built from the prelude alone.
 - The `toxi::impl_handler_for_fn!` re-export is gone. The macro it pointed at could not be used from another crate at all: the impl it writes has an uncovered type parameter in the self position, so the orphan rule refuses it (E0210). Past twelve extractors, bundle some of them into one type implementing `FromRequest` and take that.
 - `multipart` feature, passing `toxi-core/multipart` through: `toxi::multipart::Multipart` is an extractor for `multipart/form-data` that reads a body field by field and streams a file to disk without holding it. `Multipart` and `Field` are in the prelude when the feature is on.
 - `full` now includes `multipart` and `ws`.
@@ -19,6 +21,7 @@ which remains the full documentation hub.
 
 ### Changed
 
+- **Breaking:** the `Body<T>` request-body extractor in the prelude is `RawBody<T>`. `Body` in the prelude is the response body type, which is what the name means everywhere else in the framework. The two shared a name, and naming the body type in a handler gave "missing generics for struct `toxi::Body`" pointing at the extractor.
 - **Breaking:** `default` is `database`, `auth`, `templates`, `utils`. `queue`, `cache`, `realtime`, `mail`, `storage`, `graphql`, `plugin` and `security` are opt-in. `features = ["full"]` gets the old surface back, plus `openapi`. It does not turn on `http3`, which does not build everywhere.
 - **Breaking:** `auth` no longer brings OAuth2 or the Redis session store. Add `auth-oauth2` and `auth-redis`.
 - **Breaking:** `auth` no longer implies `database`. With both, which is the default, nothing changes. With `auth` alone you get JWT, sessions, OAuth2 and password hashing, and no ORM is compiled. The parts that read a database, `AuthorizationService`, the role and permission guards, `ApiKey` and the `security` token stores, come with `database`.
