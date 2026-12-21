@@ -54,7 +54,11 @@
 //! | `storage-s3`  | `toxi-storage`    | S3 backend (AWS SDK)                  |
 //! | `tower-http-full` | `tower-http`  | All tower-http layers                 |
 //! | `sqlx-full`   | `toxi-db`         | sqlx::query!, query_as!, migrate!     |
-//! | `full`      | all of the above    | Everything in this table              |
+//! | `multipart` | `toxi-core`         | `multipart/form-data` uploads         |
+//! | `ws`        | `toxi-core`         | WebSocket frames                      |
+//! | `client`    | `toxi-core`         | Outbound HTTP, pooled, with deadlines |
+//! | `grpc`      | `toxi-core`         | Unary gRPC, both halves. Not in `full` |
+//! | `full`      | all of the above    | Everything in this table except `grpc` |
 //!
 //! `default` is `database`, `auth`, `templates` and `utils`.
 //!
@@ -219,6 +223,13 @@ pub use toxi_openapi as openapi;
 /// `multipart/form-data` uploads, streamed field by field.
 pub use toxi_core::multipart;
 
+/// The outbound HTTP client, behind the `client` feature.
+///
+/// `toxi::client::Client` is a pooled, keep-alive client carrying the same
+/// `Body` the server does, so a handler can pass a body straight through.
+#[cfg(feature = "client")]
+pub use toxi_core::client;
+
 // ── Prelude ──────────────────────────────────────────────────────────
 
 /// Convenience re-exports for ergonomic imports.
@@ -259,6 +270,11 @@ pub mod prelude {
     #[cfg(feature = "multipart")]
     /// The `Multipart` extractor and its field type, behind `multipart`.
     pub use toxi_core::multipart::{Field, Multipart};
+
+    #[cfg(feature = "client")]
+    /// The outbound HTTP client, behind `client`. A service that answers one
+    /// call by making another needs both halves in scope.
+    pub use toxi_core::client::{Client, ClientError, ClientResponse};
 
     // Config
     /// Application configuration loaded from `toxi.toml` or environment variables.

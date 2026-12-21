@@ -4324,6 +4324,7 @@ version = "4.0.0"
 dependencies = [
  "argon2",
  "async-trait",
+ "base32",
  "base64 0.22.1",
  "chrono",
  "cookie",
@@ -4407,6 +4408,7 @@ dependencies = [
  "tower",
  "tower-service",
  "toxi-config",
+ "webpki-roots",
 ]
 
 [[package]]

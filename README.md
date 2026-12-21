@@ -139,10 +139,12 @@ and the sub-crate changelogs carry the security fixes behind this release.
 | `security` | toxi-security |
 | `ws` | WebSocket frames in toxi-core |
 | `multipart` | the `Multipart` extractor for file uploads |
+| `client` | `toxi::client`: outbound HTTP, pooled and keep-alive, deadlines on by default, retry and a circuit breaker when you ask |
+| `grpc` | unary gRPC in toxi-core, server and client, with deadline propagation and `grpc.health.v1`. Not in `full` |
 | `tower-http-full` | every tower-http layer, `CompressionLayer` |
 | `sqlx-full` | `query!`, `query_as!`, `migrate!` |
 | `http3` | HTTP/3 over QUIC. Not in `full` |
-| `full` | everything above except `http3` |
+| `full` | everything above except `http3` and `grpc` |
 | `minimal` | nothing. An empty marker, so pair it with `default-features = false` for the server, the router and config and no more |
 
 ## The crates

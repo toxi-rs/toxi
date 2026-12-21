@@ -10,6 +10,9 @@ which remains the full documentation hub.
 
 - `toxi::core`, a re-export of `toxi-core` itself. The facade flattens the parts it knows about, and anything it did not name was unreachable: an application depending on `toxi` could not write `toxi_core::` because it does not depend on that crate directly.
 - The body type and the streaming pieces in the prelude: `Body`, `BodySender`, `BodyError` and `BodyClosed`. toxi-core 4.0.0 can stream a response body, and none of it could be named through the facade, so the fix was unusable by anyone depending on `toxi`. `examples/sse.rs` is a Server-Sent Events endpoint and a browser client, built from the prelude alone.
+- `client` feature, passing `toxi-core/client` through: `toxi::client::Client` is a pooled outbound HTTP client with a deadline on every call, the same `Body` as the server so a gateway passes a body through without a copy, and `RetryPolicy` and `CircuitBreaker` when you ask for them. `Client`, `ClientError` and `ClientResponse` are in the prelude when the feature is on, and it is in `full`.
+- The feature table in the crate docs and the README listed neither `multipart`, `ws`, `client` nor `grpc`, which are all reachable through the facade. All four are in it now.
+
 - The `toxi::impl_handler_for_fn!` re-export is gone. The macro it pointed at could not be used from another crate at all: the impl it writes has an uncovered type parameter in the self position, so the orphan rule refuses it (E0210). Past twelve extractors, bundle some of them into one type implementing `FromRequest` and take that.
 - `multipart` feature, passing `toxi-core/multipart` through: `toxi::multipart::Multipart` is an extractor for `multipart/form-data` that reads a body field by field and streams a file to disk without holding it. `Multipart` and `Field` are in the prelude when the feature is on.
 - `full` now includes `multipart` and `ws`.
