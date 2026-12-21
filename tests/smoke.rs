@@ -97,5 +97,7 @@ fn config_reads_without_a_file() {
     // defaults path rather than a parse.
     let config = Config::default();
     assert_eq!(config.server.port, 3000);
-    assert!(config.is_development());
+    // nothing said is production: the deployment that sets no environment
+    // must not get the development behaviour
+    assert!(config.is_production());
 }
