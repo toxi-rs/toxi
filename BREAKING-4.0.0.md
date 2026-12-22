@@ -200,6 +200,18 @@ Through the facade it comes with `database`, which is on by default.
 
 | what | crate | why |
 |---|---|---|
+| `extract::Body<T>` is `extract::RawBody<T>` | toxi-core, toxi | `Body` at the crate root and in the prelude is the response body type every signature already used. Naming the extractor gave "missing generics for struct `Body`" pointing at the wrong one |
+| `Job::name` is `fn name() -> &'static str` | toxi-queue | a registry maps a stored name back to a type before it has an instance to ask. An `impl Job` that overrides it drops the `&self` |
+| `QueueBackend::fail` returns `Failure` | toxi-queue | the backend decides between another attempt and the dead letter queue, so it is the only thing that can say which gauge moved. An external backend has to report `Requeued`, `DeadLettered` or `Unknown` |
+| `reclaim` is a required method on `QueueBackend` | toxi-queue | a default returning `Ok(0)` is the silent job loss the method exists to remove, so a backend outside the crate has to say what it does |
+| `RequireRole::check` and `RequirePermission::check` return `Granted` | toxi-auth | `#[must_use]` on a `ToxiResult<bool>` is lost the moment `?` unwraps it, so `guard.check(&req).await?;` compiled and discarded the answer. Use `require()` to refuse, or `check()?.is_granted()` to inspect |
+| the request id in `http::Extensions` is `RequestId`, not `String` | toxi-middleware | extensions are keyed by type, so a bare `String` collided with every other `String` any layer put there |
+| `GraphQLHandler` is generic over the root types | toxi-graphql | it was concretely typed on the crate's own roots and context, so an application's own schema was a type error. The context comes from `Q::Context`; `with_context` covers a context with no `Default` |
+| `ResolverExtension` and `ResolverRegistry` are generic over the context | toxi-graphql | they were pinned to the crate's `Context` |
+| `PluginLoader::load_from_file` and `load_from_directory` are `unsafe` and not `async` | toxi-plugin | they run native code out of a shared library, and nothing in them was ever asynchronous. `PluginManager::load_plugins_from_directory` likewise |
+| `PluginConfig::auto_reload` is gone | toxi-plugin | nothing read it, so a host that set it got no reloading and no warning |
+| `CacheStats` carries `evictions` | toxi-cache | a value built field by field needs the extra field |
+| toxi-testing no longer depends on toxi-db | toxi-testing | a test build stops compiling the Postgres, MySQL and SQLite drivers it never used. Depend on toxi-db directly if a test needs it |
 | `QueryBuilder::build()` returns `Result<String, OrmError>` | toxi-db | identifiers are checked, and dropping a rejected clause would silently widen the query |
 | `escape_sql_literal` takes a `DatabaseType` | toxi-db | internal, listed for completeness |
 | `Body` is a concrete enum, not `BoxBody` | toxi-core | carried over from 3.2.0 |
@@ -355,8 +367,11 @@ strip_tags("<script>alert(1)</script>hello");
 | the `Model` derive emits `?` placeholders | toxi-macros | nobody, unless you read the generated SQL. It is what makes the derive work on MySQL |
 | API keys are header only | toxi-auth | anyone passing a key in the query string. `allow_query_param()` restores it |
 | sessions are stored keyed by hash | toxi-auth | existing sessions stop resolving. `RedisSessionStore::with_legacy_lookup` migrates them |
-| `check()` on the authorization guards is `#[must_use]` | toxi-auth | warns where the answer is discarded. Use `require()` |
 | a TOTP code cannot be reused within its step | toxi-auth | anyone who submitted the same code twice on purpose |
+| `max_connections` is the whole process, across every worker | toxi-core | every worker draws on one semaphore, so this is the figure that caps the server. Unset, it comes from the descriptor limit and reaches 16,384 |
+| `Config::get` falls back to the environment | toxi-config | a plain name the config structure does not carry now resolves against the environment, so `get("GITHUB_CLIENT_ID")` returns what the host exported instead of `None`. The structure is still consulted first |
+| a `toxi.toml` value may name an environment variable | toxi-config | `$NAME`, `${NAME}` and `${NAME:-default}` are resolved when the file is read. A name with no value and no default stops the load and says which key wanted it, so a file that used to carry a literal dollar followed by a name needs `$$` |
+| a traceparent is minted when the caller sent none | toxi-core | anything reading `traceparent` downstream now always sees one. `ClientBuilder::no_trace_propagation` turns it off |
 | the metrics registry stops at 1024 keys | toxi-utils | high cardinality dashboards. The rest count under `<other>` |
 | the rate limiter sweeps its shards | toxi-middleware | nobody, the counts are the same |
 | `with_cors` applies on HTTP/1.1 | toxi-core | CORS headers now appear where they silently did not |

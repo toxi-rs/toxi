@@ -109,13 +109,36 @@ a rejected identifier used to disappear from the statement instead of
 failing. `RequireRole::check` and `RequirePermission::check` return
 `Granted` rather than `bool`, so the answer cannot be thrown away by a `?`.
 
-`grpc` on toxi-core is new and off by default. `http3` works properly for
-the first time in 4.0.0 and is deliberately not in `full`, because quinn and
-h3 dominate a cold build.
+`grpc` on toxi-core is new and off by default. `http3` is deliberately not
+in `full`, because quinn and h3 dominate a cold build.
 
 The full list is in
 [BREAKING-4.0.0.md](https://github.com/toxi-rs/toxi/blob/main/BREAKING-4.0.0.md),
 and the sub-crate changelogs carry the security fixes behind this release.
+
+## What 4.0.0 adds
+
+- **Streaming responses.** `Response::stream`, `Response::event_stream`,
+  `Body::channel` and `Body::from_stream`. A server-sent events endpoint is
+  a channel, a spawn and one call. The channel is bounded, so a client that
+  stops reading stops the producer rather than letting the export queue up
+  in memory.
+- **An HTTP client**, behind `client`. Pooled, keep-alive, deadlines on by
+  default, and the same `Body` the server uses so a proxy passes one through
+  without a copy.
+- **gRPC**, behind `grpc`, as a server and a client: all four call shapes,
+  deadline propagation, health and server reflection, so `grpcurl` can list
+  and describe a service without a `.proto` file in hand.
+- **W3C traceparent.** Minted when a caller sent none, kept when they did,
+  and carried over both the HTTP and gRPC hops. No OpenTelemetry dependency.
+- **Multipart uploads**, behind `multipart`, streamed field by field, with
+  caps on field count, text size and file size.
+- **A configuration value may name an environment variable.** `$NAME`,
+  `${NAME}` or `${NAME:-default}` in `toxi.toml`, resolved when the file is
+  read, so a deployment configured through a dashboard keeps its secrets out
+  of the repository.
+- **A Lambda custom runtime**, behind `lambda`, so the same handlers serve a
+  function and a server.
 
 ## Features
 
@@ -140,10 +163,13 @@ and the sub-crate changelogs carry the security fixes behind this release.
 | `ws` | WebSocket frames in toxi-core |
 | `multipart` | the `Multipart` extractor for file uploads |
 | `client` | `toxi::client`: outbound HTTP, pooled and keep-alive, deadlines on by default, retry and a circuit breaker when you ask |
-| `grpc` | unary gRPC in toxi-core, server and client, with deadline propagation and `grpc.health.v1`. Not in `full` |
+| `grpc` | gRPC in toxi-core, server and client. Unary, server streaming, client streaming and bidirectional, with `grpc-timeout` deadlines that survive an HTTP hop, `grpc.health.v1`, server reflection, and TLS on the client. Not in `full` |
 | `tower-http-full` | every tower-http layer, `CompressionLayer` |
 | `sqlx-full` | `query!`, `query_as!`, `migrate!` |
 | `http3` | HTTP/3 over QUIC. Not in `full` |
+| `lambda` | the AWS Lambda custom runtime, so the same handlers serve a function and a server |
+| `tls-ring` | rustls on ring. Builds anywhere with no C toolchain, and the default |
+| `tls-aws-lc` | rustls on aws-lc-rs. Quicker at AES-GCM, wants cmake and a C compiler, and is exclusive with `tls-ring` |
 | `full` | everything above except `http3` and `grpc` |
 | `minimal` | nothing. An empty marker, so pair it with `default-features = false` for the server, the router and config and no more |
 

@@ -76,8 +76,9 @@ full = [
 # QUIC/HTTP3 server support. Off unless asked, it dominates cold build time -
 # which is why it is not in `full`, whatever this comment used to sit next to.
 http3 = ["toxi-core/http3"]
-# Unary gRPC over the existing h2 and h2c paths. Lives in toxi-core, so a
-# facade user needs this passthrough to reach it.
+# gRPC over the existing h2 and h2c paths: all four call shapes, deadlines,
+# health and reflection. Lives in toxi-core, so a facade user needs this
+# passthrough to reach it.
 grpc = ["toxi-core/grpc"]
 # Outbound HTTP. The server half of a service is usually the client half of
 # another one, and this is that half: pooled, deadlines on by default, the
