@@ -13,6 +13,35 @@ jobs:
       - uses: moonrepo/setup-rust@v1
         with:
           channel: stable
+
+      # The 4 series is unpublished, so the sibling crates come from git.
+      # This cannot live in the manifest: a path patch is a hard error when
+      # CI checks out one crate on its own, and a git patch in the manifest
+      # would follow the crate to crates.io.
+      - name: Resolve the sibling crates from git
+        run: |
+          mkdir -p .cargo
+          cat > .cargo/config.toml <<'EOF'
+          [patch.crates-io]
+          toxi-auth = { git = "https://github.com/toxi-rs/toxi-auth.git", branch = "main" }
+          toxi-cache = { git = "https://github.com/toxi-rs/toxi-cache.git", branch = "main" }
+          toxi-config = { git = "https://github.com/toxi-rs/toxi-config.git", branch = "main" }
+          toxi-core = { git = "https://github.com/toxi-rs/toxi-core.git", branch = "main" }
+          toxi-db = { git = "https://github.com/toxi-rs/toxi-db.git", branch = "main" }
+          toxi-graphql = { git = "https://github.com/toxi-rs/toxi-graphql.git", branch = "main" }
+          toxi-macros = { git = "https://github.com/toxi-rs/toxi-macros.git", branch = "main" }
+          toxi-mail = { git = "https://github.com/toxi-rs/toxi-mail.git", branch = "main" }
+          toxi-middleware = { git = "https://github.com/toxi-rs/toxi-middleware.git", branch = "main" }
+          toxi-openapi = { git = "https://github.com/toxi-rs/toxi-openapi.git", branch = "main" }
+          toxi-plugin = { git = "https://github.com/toxi-rs/toxi-plugin.git", branch = "main" }
+          toxi-queue = { git = "https://github.com/toxi-rs/toxi-queue.git", branch = "main" }
+          toxi-realtime = { git = "https://github.com/toxi-rs/toxi-realtime.git", branch = "main" }
+          toxi-security = { git = "https://github.com/toxi-rs/toxi-security.git", branch = "main" }
+          toxi-storage = { git = "https://github.com/toxi-rs/toxi-storage.git", branch = "main" }
+          toxi-template = { git = "https://github.com/toxi-rs/toxi-template.git", branch = "main" }
+          toxi-testing = { git = "https://github.com/toxi-rs/toxi-testing.git", branch = "main" }
+          toxi-utils = { git = "https://github.com/toxi-rs/toxi-utils.git", branch = "main" }
+          EOF
       - name: Check all targets
         run: cargo check --all-targets
       # `full` is the line the migration guide tells everyone to take, and
