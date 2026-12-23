@@ -328,8 +328,9 @@ async fn demo() -> toxi::realtime::Result<()> {
 ```
 
 `subscribe` creates the channel if it does not exist. `publish` returns
-the number of subscribers that received the event, and gives
-`RealtimeError::SendError` when there are none. A subscriber that falls
+the number of subscribers that received the event, which is `Ok(0)` when
+there are none: a broadcast channel delivers to whoever is listening at
+the time and queues nothing for a later arrival. A subscriber that falls
 behind the channel capacity gets `RealtimeError::Lagged(n)`.
 
 An `Event` carries a type, a channel, a JSON payload and a timestamp.

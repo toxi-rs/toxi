@@ -656,8 +656,8 @@ let profile = client
 `ProviderConfig::google()`, `github()` and `microsoft()` carry the three
 endpoints and default scopes; `OAuth2Config` takes them by hand for
 anyone else. `exchange_code_with_state` compares the returned state with
-the one you stored and refuses a mismatch, which is the check that stops a
-forged callback. `refresh_token` trades a refresh token for a new set.
+the one you stored, in constant time, and refuses a mismatch, which is the
+check that stops a forged callback. `refresh_token` trades a refresh token for a new set.
 
 ## Two-factor codes
 
@@ -669,8 +669,11 @@ use toxi::auth::security::two_factor;
 let secret = two_factor::generate_secret();
 ```
 
-`generate_secret` returns 20 random bytes, Base64 encoded. Store it
-against the user and hand it to their authenticator app during setup.
+`generate_secret` returns 20 random bytes, Base64 encoded. Hand it to the
+user's authenticator app during setup, and store it through a
+`TotpCipher`, which seals it with AES-256-GCM under a 32 byte key your
+application holds. A TOTP secret cannot be hashed, because verifying a
+code means generating it.
 
 Codes are SHA-1, six digits, a 30 second step, with one step of tolerance
 either side, checked against the server clock. A server whose time has
@@ -683,12 +686,14 @@ belongs to, so a code cannot be used twice:
 ```rust
 use std::sync::Arc;
 use toxi::auth::security::two_factor::{self, CodeCheck, TotpGuard};
+use toxi::auth::security::TotpCipher;
 use toxi::prelude::*;
 
 #[derive(Clone)]
 struct AppState {
     db: DbPool,
     totp: Arc<TotpGuard>,
+    cipher: Arc<TotpCipher>,
 }
 
 #[derive(Deserialize)]
@@ -701,7 +706,7 @@ async fn second_factor(mut req: Request) -> Result<Response> {
     let State(state): State<AppState> = State::from_request(&mut req).await?;
     let Json(body): Json<CodeBody> = Json::from_request(&mut req).await?;
 
-    let secret = two_factor::get_secret(&state.db, body.user_id)
+    let secret = two_factor::get_secret(&state.db, body.user_id, &state.cipher)
         .await
         .map_err(|e| Error::InternalServerError(e.to_string()))?
         .ok_or_else(|| Error::BadRequest("two-factor is not enabled".to_string()))?;
@@ -724,10 +729,11 @@ process, so several processes each keep their own count.
 protection and no throttling. Use the guard for anything a user logs in
 with.
 
-`two_factor::enable(db, user_id, secret)`, `disable(db, user_id)` and
-`get_secret(db, user_id)` read and write `two_factor_secret` and
-`two_factor_enabled` on your `users` table. They need the `database`
-feature.
+`two_factor::enable(db, user_id, secret, cipher)`, `disable(db, user_id)`
+and `get_secret(db, user_id, cipher)` read and write `two_factor_secret`
+and `two_factor_enabled` on your `users` table. They need the `database`
+feature. The column holds the sealed secret, 76 characters for one from
+`generate_secret`, so give it a `VARCHAR(96)`.
 
 ## Email verification and password reset
 
@@ -757,9 +763,11 @@ async fn flows(db: &DbPool) -> AnyResult<Response> {
 
 Email verification uses `verification_token` and `email_verified` columns
 on `users`. Reset tokens live in a `password_reset_tokens` table with
-`user_id`, `token`, `expires_at` and `created_at`, and last an hour. Spend
-a token with `consume_token` as soon as the password changes, and run
-`cleanup_expired` on a timer.
+`user_id`, `token`, `expires_at` and `created_at`, and last an hour. Both
+columns hold the SHA-256 of the token and both lookups match on that
+digest, so the string `create_token` returns is the only usable copy: mail
+it, because it cannot be read back out. Spend a token with `consume_token`
+as soon as the password changes, and run `cleanup_expired` on a timer.
 
 Write the migrations for these columns and tables yourself. The crate runs
 the queries, it does not create the schema.
