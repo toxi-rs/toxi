@@ -162,5 +162,5 @@ openapi = ["dep:toxi-openapi"]
 minimal = []
 
 [package.metadata.docs.rs]
-features = ["full", "http3", "grpc", "lambda", "vercel", "idle-exit"]
+features = ["full", "http3", "grpc", "lambda", "serverless", "idle-exit"]
 targets = ["x86_64-unknown-linux-gnu"]
