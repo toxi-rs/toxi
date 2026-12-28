@@ -210,6 +210,8 @@ Through the facade it comes with `database`, which is on by default.
 | `ResolverExtension` and `ResolverRegistry` are generic over the context | toxi-graphql | they were pinned to the crate's `Context` |
 | `PluginLoader::load_from_file` and `load_from_directory` are `unsafe` and not `async` | toxi-plugin | they run native code out of a shared library, and nothing in them was ever asynchronous. `PluginManager::load_plugins_from_directory` likewise |
 | `PluginConfig::auto_reload` is gone | toxi-plugin | nothing read it, so a host that set it got no reloading and no warning |
+| `PluginManager::load_plugins_from_directory` returns `LoadReport`, `PluginLoader::load_from_directory` returns `DirectoryLoad` | toxi-plugin | they returned a count and a `Vec<LoadedPlugin>`, and one bad library stopped the whole directory. The new types carry what loaded and a `LoadFailure` (path and error) per library that did not. See below |
+| `RealtimeError` has a new `ChannelMismatch` variant | toxi-realtime | only an exhaustive `match`. Add an arm or a `_` |
 | `CacheStats` carries `evictions` | toxi-cache | a value built field by field needs the extra field |
 | toxi-testing no longer depends on toxi-db | toxi-testing | a test build stops compiling the Postgres, MySQL and SQLite drivers it never used. Depend on toxi-db directly if a test needs it |
 | `QueryBuilder::build()` returns `Result<String, OrmError>` | toxi-db | identifiers are checked, and dropping a rejected clause would silently widen the query |
@@ -256,6 +258,61 @@ router.get("/", || async { Response::text("hi") });
 ```
 
 A handler that cannot fail no longer has to pretend it can.
+
+### Loading a plugin directory
+
+```rust
+// 3.x
+let count = manager.load_plugins_from_directory("plugins").await?;
+
+// 4.0.0
+let report = unsafe { manager.load_plugins_from_directory("plugins")? };
+for failure in &report.failures {
+    eprintln!("skipped {}: {}", failure.path.display(), failure.error);
+}
+let count = report.registered.len();
+```
+
+A library that fails to load, or declares an id that is already taken, is
+reported and skipped; the rest of the directory still loads.
+
+### QueueBackend::reclaim
+
+Every `impl QueueBackend` outside this crate has to add one method. The three
+backends in the crate implement it already.
+
+```rust
+// 3.x
+#[async_trait]
+impl QueueBackend for MyBackend {
+    async fn dequeue(&self) -> Result<Option<JobWrapper>> { .. }
+    async fn complete(&self, job_id: &str) -> Result<()> { .. }
+    // ..
+}
+
+// 4.0.0
+#[async_trait]
+impl QueueBackend for MyBackend {
+    async fn dequeue(&self) -> Result<Option<JobWrapper>> { .. }
+    async fn complete(&self, job_id: &str) -> Result<()> { .. }
+    // ..
+
+    async fn reclaim(&self, older_than: std::time::Duration) -> Result<u64> {
+        // Put every job that has been running longer than `older_than`
+        // back to pending, and return how many moved.
+    }
+}
+```
+
+There is deliberately no default. A backend that cannot hand an abandoned job
+back is a backend where `kill -9` costs a job, silently, and `Ok(0)` would let
+it look fine. If yours genuinely cannot do it, write the `Ok(0)` yourself so
+the decision is in your code.
+
+`Worker` now sweeps on a 15 minute window by default and will call this. If
+your jobs run longer than that, raise it with `Worker::reclaim_after`, or turn
+the sweep off with `Worker::no_reclaim`, otherwise a job that is still being
+worked on gets handed to a second worker as well.
 
 ### The WebSocket connection buffer
 
@@ -357,6 +414,90 @@ strip_tags("<script>alert(1)</script>hello");
 // "hello"
 ```
 
+## The MemoryCache ceiling
+
+`MemoryCache` is bounded. It was not, and a cache keyed on anything a caller
+chooses is an unbounded leak: 200,000 entries went in, 200,000 stayed, 54 MB
+of resident memory. It holds 10,000 entries now and evicts to stay there,
+which is 9 MB for the same 200,000 inserts.
+
+```rust
+// 3.x: everything you put in, you kept
+let cache = MemoryCache::new();
+
+// 4.0.0: same line, 10,000 entries, CLOCK second chance eviction
+let cache = MemoryCache::new();
+
+// your own ceiling and policy
+let cache = MemoryCache::builder()
+    .capacity(200_000)
+    .eviction(EvictionPolicy::Fifo)
+    .default_ttl(Duration::from_secs(300))
+    .build();
+
+// did the ceiling cost you anything
+let thrashing = cache.stats().evictions;
+```
+
+Holding the same 200,000 entries costs 70 MB where 3.x cost 54 MB. That is
+the eviction order and the expiry deadlines, and it is what buys the ceiling
+and a sweep that touches only entries that are due instead of all of them.
+
+## Streaming a response body
+
+Two types were called `Body`. `extract::Body<T>` pulled the request body into a
+`String` or a `Vec<u8>`; `types::Body` was the body every request and response
+actually carries. The crate root and the prelude exported the extractor, so
+writing the obvious thing gave an error about the wrong type:
+
+```
+error[E0107]: missing generics for struct `toxi::Body`
+   |
+   |     let body: Body = Body::empty();
+   |               ^^^^ expected 1 generic argument
+```
+
+The extractor is now `RawBody<T>` and `Body` is the body type.
+
+```rust
+// 3.x and early 4.0.0
+async fn webhook(Body(raw): Body<String>) -> Result<Response> { ... }
+
+// 4.0.0
+async fn webhook(RawBody(raw): RawBody<String>) -> Result<Response> { ... }
+```
+
+The body type is reachable from the prelude, and `toxi::core` is a re-export of
+`toxi-core` for anything the facade does not name individually.
+
+A streamed response needed a hand-written `http_body::Body` impl, because the
+only constructor that took anything other than bytes was `Body::new`, and the
+error type it demanded was `hyper::Error`, which nothing outside hyper can
+build. There is now a channel:
+
+```rust
+use toxi::prelude::*;
+
+async fn events() -> Result<Response> {
+    let (tx, body) = Body::channel();
+    tokio::spawn(async move {
+        loop {
+            // Err here means the client went away. Check it, or you keep
+            // producing for a reader that stopped reading.
+            if tx.send("data: tick\n\n").await.is_err() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    });
+    Ok(Response::event_stream(body))
+}
+```
+
+`Body::from_stream` takes a `Stream` instead, and `BodySender::abort` ends a
+stream as a failure, which is the difference between a half export the client
+can detect and a half export that arrives looking complete.
+
 ## Compiles, behaves differently
 
 | what | crate | who notices |
@@ -402,6 +543,13 @@ strip_tags("<script>alert(1)</script>hello");
 | handlers may return `Response`, or `Result<Response, E>` for any `E: Into<Error>` | toxi-core | nothing that compiled before, except the inference case in the table above |
 | toxi-testing no longer depends on toxi-db | toxi-testing | nobody. It never used it, and it was compiling sqlx into every test build |
 | HTTP/3 works | toxi-core | behind the `http3` feature, which is not in `default` or `full`. It previously served streams one at a time, dropped request bodies and response trailers, and advertised no ALPN, so no client could reach it. Correct and fast now, but not feature complete: one UDP socket with no SO_REUSEPORT fan out, no graceful shutdown or GOAWAY, no h3spec coverage, no 0-RTT or datagrams |
+| CORS matches the request's `Origin` | toxi-core | a listed origin is sent back with `Vary: Origin` and any other origin gets no CORS headers, so several origins can be listed. With `credentials()` the origin is never `*`, and `allow_origin` with a real origin drops the `*` that `permissive()` starts with |
+| `RequestIdLayer` and `SecurityHeadersLayer` answer errors from below | toxi-middleware | rejections and 5xx responses now carry the request id and security headers. A layer above them sees a response, not an `Err` |
+| `AuthLayer` answers a missing or bad token with a 401 response | toxi-auth | it returned an `Err`. The 401 carries `WWW-Authenticate: Bearer`, and CORS preflights pass without a token |
+| `SessionLayer` turns an error from below into a response | toxi-auth | the session cookie is refreshed on error responses too |
+| `publish` refuses an event for another channel | toxi-realtime | `PubSub::publish` and `Channel::publish` return `ChannelMismatch` when `event.channel` is not the channel published to. Nothing is sent and no channel is created |
+| `send_to_user` reaches every live connection | toxi-realtime | it stopped at the first dead one. Dead connections are pruned, and `UserNotConnected` means none was left |
+| plugins run in registration order | toxi-plugin | hooks and `list_plugins` follow the order plugins were registered in; it was hash order. `on_load` runs once per plugin, enabling twice runs `on_enable` once, and a `Transform` result chains into the next plugin |
 
 ## Requests that used to be served and are now refused
 
@@ -428,8 +576,8 @@ the range "4". One number for the whole family.
 
 Not all of them changed. toxi-mail moved lettre from native-tls to rustls, so
 the crate no longer needs OpenSSL to build, but nothing about its API moved.
-toxi-cache and toxi-realtime carry no functional change at all and take the
-version only so the family sits on one line.
+toxi-cache gained a bounded `MemoryCache` and toxi-realtime a set of fixes
+during the cycle, both listed above.
 
 toxi-security is no longer in that group. It was audited late in the cycle
 and the sanitizer turned out to be bypassable, so it has the largest set of
@@ -444,35 +592,20 @@ the cost of the extra updates.
 
 Nothing in the 4 series is on crates.io yet and every requirement inside the
 family is a caret range, so `cargo publish` verifies each crate against what
-is already up there. The order is forced. Publish in this order, waiting for each
-to appear on the index before starting the next:
+is already up there. Publish in this order, waiting for each to appear on the
+index before starting the next:
 
-1. toxi-config
-2. toxi-utils
-3. toxi-macros, with `--no-verify` (see the snag below, it cannot verify yet)
-4. toxi-core
-5. toxi-db, then re-run `cargo test` in toxi-macros against the published toxi-db to get the check back that `--no-verify` skipped
-6. toxi-mail, toxi-cache, toxi-realtime, toxi-security (independent of
-   toxi-core and toxi-db, so they can go any time before step 9)
-7. toxi-auth, toxi-middleware, toxi-storage, toxi-queue, toxi-plugin,
-   toxi-openapi, toxi-template, toxi-graphql, toxi-testing
-8. toxi-cli
-9. toxi
+1. toxi-config, toxi-utils, toxi-macros, toxi-cache, toxi-mail, toxi-queue,
+   toxi-realtime, toxi-security, toxi-storage
+2. toxi-core, then toxi-db
+3. toxi-auth, toxi-graphql, toxi-middleware, toxi-openapi, toxi-plugin,
+   toxi-template, toxi-testing
+4. toxi
+5. toxi-cli, last, because its tests depend on toxi
 
-Anything out of order fails verification, because the dependency it needs is
-not published yet. All twenty go out in this release: the facade now asks for
-every one of them with the range "4", so a crate left unpublished blocks the
-facade at step 9.
-
-One snag at step 3. toxi-macros carries `toxi-db = "4"` as a dev-dependency,
-for the two trybuild cases that derive `Model`, and toxi-db depends on
-toxi-macros for real. Cargo allows that cycle in a workspace, but publishing
-resolves dev-dependencies too, so toxi-macros cannot verify against a registry
-where toxi-db 4.0.0 does not exist yet, and toxi-db cannot go first. Publish
-toxi-macros with `--no-verify` to break the cycle, then toxi-db, then run
-`cargo test` on toxi-macros from the published versions to get the check back.
-The alternative is dropping the two `pass_table_*` cases so the dev-dependency
-goes away, which costs real coverage.
+toxi-macros has toxi-db as a dev-dependency while toxi-db depends on
+toxi-macros. The dev-dependency is path only, so publishing drops it and
+toxi-macros can go first with full verification.
 
 toxi-openapi deserves a line of its own: 3.1.1 did not compile against
 toxi-core 3.2.x at all. Anyone on both got `error[E0308]` out of
