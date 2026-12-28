@@ -152,8 +152,10 @@ fresh snapshot. `Subscription::missed()` is the running total.
 | `room_manager()` | `Arc<RoomManager>` |
 
 `broadcast` returns `WebSocketError::PartialSend { failed }` if some
-connections were closed. `send_to_user` returns
-`WebSocketError::UserNotConnected` when nothing matches.
+connections were closed. `send_to_user` reaches every live connection
+the user has, removes the ones whose subscription is gone (from the
+manager and their rooms), and returns `WebSocketError::UserNotConnected`
+when no live connection is left.
 
 `WebSocketManager` is not `Clone`. Put it in an `Arc` and hand that to
 the router with `with_state`.
@@ -297,8 +299,10 @@ async fn demo() -> toxi::realtime::Result<()> {
 ```
 
 `subscribe` creates the channel if needed. `publish` returns how many
-subscribers got the event (`Ok(0)` if none). Events are not stored for
-later subscribers. A subscriber that falls behind gets
+subscribers got the event (`Ok(0)` if none). The event's channel must be
+the one you publish to, or `publish` returns
+`RealtimeError::ChannelMismatch` and sends nothing. Events are not stored
+for later subscribers. A subscriber that falls behind gets
 `RealtimeError::Lagged(n)`.
 
 An `Event` carries a type, a channel, a JSON payload and a timestamp.
