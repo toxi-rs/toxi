@@ -118,7 +118,7 @@ client = ["toxi-core/client"]
 # AWS Lambda custom runtime, for `--type serverless` projects.
 lambda = ["toxi-core/lambda"]
 # Vercel Functions: `toxi::serverless::vercel::serve(router)`.
-vercel = ["toxi-core/vercel"]
+serverless = ["toxi-core/serverless"]
 # `Server::exit_when_idle`, for hosts that restart a stopped machine on the
 # next request.
 idle-exit = ["toxi-core/idle-exit"]

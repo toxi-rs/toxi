@@ -8,7 +8,7 @@ which remains the full documentation hub.
 
 ### Added
 
-- `vercel` and `idle-exit` features, passed through to `toxi-core`.
+- `serverless` and `idle-exit` features, passed through to `toxi-core`.
 - `toxi::core`, a re-export of `toxi-core` itself.
 - `Body`, `BodySender`, `BodyError` and `BodyClosed` in the prelude, for streaming responses. `examples/sse.rs` shows a Server-Sent Events endpoint.
 - `client` feature: `toxi::client::Client`, a pooled HTTP client with timeouts, retries and a circuit breaker. `Client`, `ClientError` and `ClientResponse` are in the prelude when it is on.
