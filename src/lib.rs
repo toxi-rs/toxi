@@ -396,6 +396,12 @@ mod prose {
     #[doc = include_str!("../docs/guides/getting-started.md")]
     pub struct GettingStarted;
 
+    #[doc = include_str!("../docs/README.md")]
+    pub struct DocsIndex;
+
+    #[doc = include_str!("../docs/architecture/overview.md")]
+    pub struct ArchitectureOverview;
+
     #[cfg(feature = "database")]
     #[doc = include_str!("../docs/guides/database.md")]
     pub struct Database;

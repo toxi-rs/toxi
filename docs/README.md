@@ -25,7 +25,7 @@ false` leaves HTTP, routing and extractors.
 
 ## Hello
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 
 async fn hello() -> Response {
@@ -47,7 +47,7 @@ curl localhost:3000/
 
 ## A JSON route
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 
 #[derive(Serialize)]

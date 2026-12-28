@@ -102,7 +102,7 @@ yourself.
 
 `Body` is an enum, not a trait object.
 
-```rust
+```rust,no_run
 use toxi::types::Body;
 
 let nothing = Body::empty();
@@ -143,7 +143,7 @@ each consume the request body, so a handler uses at most one.
 
 What a handler returns is generic. All four of these are handlers:
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 
 #[derive(Debug, thiserror::Error)]
@@ -205,10 +205,10 @@ A `ServiceBuilder` around the whole router wraps the router itself.
 `toxi-middleware`'s layers fit here: `LoggerLayer`, `MetricsLayer`,
 `CacheLayer` and the rest, all of them tower services over `ToxiRequest`.
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 
-fn build(router: Router) -> impl tower::Service<toxi::ToxiRequest> {
+fn build(router: Router) -> impl toxi::middleware::tower::Service<toxi::ToxiRequest> {
     ServiceBuilder::new()
         .layer(LoggerLayer)
         .layer(MetricsLayer)
