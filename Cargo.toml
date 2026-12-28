@@ -45,6 +45,24 @@ tower-http = { version = "0.6.11", features = ["cors"] }
 tokio = { version = "1.48", features = ["macros", "rt-multi-thread", "test-util"] }
 toxi-testing = { version = "4" }
 http = "1"
+# The guides teach handlers that hold a sqlx pool and errors built with
+# thiserror. Both are what a reader would write, and both are needed here
+# for those examples to be compiled by `cargo test --doc`.
+sqlx = { version = "0.8.2", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-native-roots", "sqlite", "any", "derive", "chrono", "json"] }
+thiserror = "2.0"
+async-trait = "0.1"
+# The worker loop in the jobs guide logs and stamps a retry time, the same
+# two crates that guide tells the reader to add.
+chrono = "0.4"
+log = "0.4"
+# The realtime guide builds an SSE response out of the raw body types, and
+# names these five as what the reader has to add to do the same. They are
+# here so that example is compiled rather than taken on faith.
+bytes = "1"
+http-body = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["server"] }
+tokio-stream = "0.1"
 
 [features]
 default = ["database", "auth", "templates", "utils"]

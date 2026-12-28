@@ -18,7 +18,7 @@ There are two ways in:
 
 ## serve_static
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 
 #[tokio::main]
@@ -39,7 +39,7 @@ catch-all after every other route.
 
 ## StaticFiles
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 use toxi::template::StaticFiles;
 use std::sync::Arc;
@@ -69,7 +69,7 @@ it came in. `serve` is async and returns `Result<ToxiResponse>`.
 `StaticFiles` is `Clone` and clones share one cache, so the same server can
 sit behind several routes:
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 use toxi::template::StaticFiles;
 use std::sync::Arc;
@@ -163,7 +163,7 @@ than the budget still serves every file, just with fewer hits.
 
 Two methods move the limits, and both return the builder:
 
-```rust
+```rust,no_run
 use toxi::template::StaticFiles;
 
 // Cache files up to 2 MiB, and hold 128 MiB of them.

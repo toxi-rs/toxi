@@ -44,7 +44,7 @@ or `move_to_dead_letter`.
 
 ## Defining a job
 
-```rust
+```rust,no_run
 use serde::{Deserialize, Serialize};
 use toxi::queue::{Job, JobResult, QueueError};
 
@@ -63,7 +63,7 @@ impl Job for SendWelcomeEmail {
         Ok(())
     }
 
-    fn name(&self) -> &'static str {
+    fn name() -> &'static str {
         "send_welcome_email"
     }
 
@@ -80,7 +80,7 @@ impl Job for SendWelcomeEmail {
 | Method | Default | Meaning |
 |---|---|---|
 | `perform` | required | The work. `JobResult` is `Result<(), QueueError>` |
-| `name` | `std::any::type_name::<Self>()` | Identifies the job type |
+| `name()` | `std::any::type_name::<Self>()` | Identifies the job type. No `&self`: a worker needs it before it has an instance |
 | `max_retries` | 3 | Copied into the wrapper on creation |
 | `priority` | 0 | Higher runs first |
 | `backoff(attempt)` | 60 s * 2^attempt | Read it from your own loop |
@@ -102,7 +102,8 @@ for you, `JobFailed(String)` for your own failures, `QueueFull`, and
 `JobWrapper::new(&job)` serializes the job and fills in the bookkeeping.
 `Queue::enqueue` stores it and returns the id.
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use serde::{Deserialize, Serialize};
 use toxi::queue::{job::JobWrapper, Job, JobResult, Queue};
 
@@ -116,7 +117,7 @@ impl Job for SendWelcomeEmail {
     async fn perform(&self) -> JobResult {
         Ok(())
     }
-    fn name(&self) -> &'static str {
+    fn name() -> &'static str {
         "send_welcome_email"
     }
 }
@@ -126,6 +127,8 @@ let queue = Queue::memory();
 let wrapper = JobWrapper::new(&SendWelcomeEmail { to: "ada@example.com".to_string() })?;
 let id: String = queue.enqueue(wrapper).await?;
 println!("queued {id}");
+# Ok(())
+# }
 ```
 
 | `JobWrapper` field | Type | Set by `new` |
@@ -154,7 +157,8 @@ to use.
 seconds. The memory and PostgreSQL backends hold the job back until it
 is due.
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use toxi::queue::{job::JobWrapper, Job, JobResult, Queue};
@@ -169,7 +173,7 @@ impl Job for ChargeCard {
     async fn perform(&self) -> JobResult {
         Ok(())
     }
-    fn name(&self) -> &'static str {
+    fn name() -> &'static str {
         "charge_card"
     }
 }
@@ -177,6 +181,8 @@ impl Job for ChargeCard {
 let queue = Queue::memory();
 let wrapper = JobWrapper::new(&ChargeCard { order_id: 42 })?.with_delay(Duration::from_secs(300));
 queue.enqueue(wrapper).await?;
+# Ok(())
+# }
 ```
 
 ### Priority
@@ -187,10 +193,11 @@ orders by `priority DESC, created_at ASC`.
 
 ### Cron schedules
 
-`with_cron` records the expression and computes the first
+`with_cron` checks the expression, records it and computes the first
 `scheduled_at` from it.
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use serde::{Deserialize, Serialize};
 use toxi::queue::{job::JobWrapper, Job, JobResult, Queue};
 
@@ -203,14 +210,16 @@ impl Job for DailyReport {
         println!("building the daily report");
         Ok(())
     }
-    fn name(&self) -> &'static str {
+    fn name() -> &'static str {
         "daily_report"
     }
 }
 
 let queue = Queue::memory();
-let wrapper = JobWrapper::new(&DailyReport)?.with_cron("0 0 9 * * *".to_string());
+let wrapper = JobWrapper::new(&DailyReport)?.with_cron("0 0 9 * * *".to_string())?;
 queue.enqueue(wrapper).await?;
+# Ok(())
+# }
 ```
 
 The `cron` crate parses the expression and it starts with a seconds
@@ -253,7 +262,7 @@ enqueue the wrapper again; the loop below does exactly that.
 | Dead letter store | In memory | Table `<name>_dlq` | List `<key>_dlq` |
 | Good for | Tests and development | Production with a Postgres already there | Plain FIFO queues |
 
-```rust
+```rust,no_run
 use std::sync::Arc;
 use toxi::db::sqlx::PgPool;
 use toxi::queue::{MemoryBackend, PostgresBackend, Queue, RedisBackend};
@@ -293,9 +302,11 @@ fixed identifier from your own code and never one from a request.
 
 Your own backend is an `async_trait` impl:
 
-```rust
+```rust,no_run
+use std::time::Duration;
+
 use async_trait::async_trait;
-use toxi::queue::{job::JobWrapper, QueueBackend, Result};
+use toxi::queue::{job::JobWrapper, Failure, QueueBackend, Result};
 
 struct NullBackend;
 
@@ -310,8 +321,8 @@ impl QueueBackend for NullBackend {
     async fn complete(&self, job_id: &str) -> Result<()> {
         Ok(())
     }
-    async fn fail(&self, job_id: &str, error: String) -> Result<()> {
-        Ok(())
+    async fn fail(&self, job_id: &str, error: String) -> Result<Failure> {
+        Ok(Failure::Unknown)
     }
     async fn retry(&self, job: JobWrapper) -> Result<()> {
         Ok(())
@@ -325,6 +336,9 @@ impl QueueBackend for NullBackend {
     async fn retry_from_dead_letter(&self, job_id: &str) -> Result<()> {
         Ok(())
     }
+    async fn reclaim(&self, older_than: Duration) -> Result<u64> {
+        Ok(0)
+    }
     async fn clear(&self) -> Result<()> {
         Ok(())
     }
@@ -337,7 +351,8 @@ A stored job is JSON and a name. Getting from the name back to a typed
 job is a `match` you write, because only your crate knows which names
 map to which structs. That match plus a poll loop is the worker.
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use std::sync::Arc;
 use std::time::Duration;
 use serde::{Deserialize, Serialize};
@@ -354,7 +369,7 @@ impl Job for SendWelcomeEmail {
         println!("sending welcome mail to {}", self.to);
         Ok(())
     }
-    fn name(&self) -> &'static str {
+    fn name() -> &'static str {
         "send_welcome_email"
     }
 }
@@ -369,7 +384,7 @@ impl Job for ChargeCard {
     async fn perform(&self) -> JobResult {
         Ok(())
     }
-    fn name(&self) -> &'static str {
+    fn name() -> &'static str {
         "charge_card"
     }
 }
@@ -432,6 +447,8 @@ let queue = Arc::new(Queue::memory());
 for _ in 0..4 {
     tokio::spawn(run_worker(queue.clone(), Duration::from_secs(1)));
 }
+# Ok(())
+# }
 ```
 
 Spawn the loops from `main` before the server starts, so they share its
@@ -463,7 +480,7 @@ there when to stop.
 each dequeuing in a loop, pausing briefly over the job, and calling
 `queue.complete`. It is the quick way to drain a queue in a smoke test.
 
-```rust
+```rust,no_run
 use std::sync::Arc;
 use std::time::Duration;
 use toxi::queue::{Queue, Worker};
@@ -494,7 +511,8 @@ rescheduling, run the loop from the previous section.
 A job that has used up its retries goes to the dead letter queue, where
 it waits for a human.
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use serde::{Deserialize, Serialize};
 use toxi::queue::{job::JobWrapper, Job, JobResult, Queue};
 
@@ -508,7 +526,7 @@ impl Job for ChargeCard {
     async fn perform(&self) -> JobResult {
         Ok(())
     }
-    fn name(&self) -> &'static str {
+    fn name() -> &'static str {
         "charge_card"
     }
 }
@@ -528,6 +546,8 @@ if let Some(job) = first.first() {
     // Back on the queue with attempts at 0 and no error.
     queue.retry_from_dead_letter(&job.id).await?;
 }
+# Ok(())
+# }
 ```
 
 `move_to_dead_letter` parks the jobs you hand it. An id that is not in
@@ -552,7 +572,7 @@ with the process, are not shared between processes, and `clear` resets
 them. `QueueStats` derives `Serialize`, so a route can hand it straight
 back:
 
-```rust
+```rust,no_run
 use std::sync::Arc;
 use toxi::prelude::*;
 use toxi::queue::Queue;
@@ -579,7 +599,7 @@ all you need.
 
 Keep the queue in your state and answer as soon as the job is stored.
 
-```rust
+```rust,no_run
 use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use toxi::prelude::*;
@@ -595,7 +615,7 @@ impl Job for SendWelcomeEmail {
     async fn perform(&self) -> JobResult {
         Ok(())
     }
-    fn name(&self) -> &'static str {
+    fn name() -> &'static str {
         "send_welcome_email"
     }
 }
@@ -625,7 +645,7 @@ its own error type and write `impl From<MyError> for toxi::Error`.
 
 ## A whole app
 
-```rust
+```rust,no_run
 use std::sync::Arc;
 use std::time::Duration;
 use serde::{Deserialize, Serialize};
@@ -644,7 +664,7 @@ impl Job for ProcessImage {
         println!("processing {} for user {}", self.image_url, self.user_id);
         Ok(())
     }
-    fn name(&self) -> &'static str {
+    fn name() -> &'static str {
         "process_image"
     }
     fn max_retries(&self) -> u32 {

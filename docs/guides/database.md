@@ -45,10 +45,13 @@ and `SortDirection` into scope along with the common sqlx items.
 
 ## Connecting
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use toxi::db::DbPool;
 
 let db = DbPool::connect("sqlite://./data.db").await?;
+# Ok(())
+# }
 ```
 
 The backend comes from the scheme.
@@ -68,7 +71,8 @@ Connect once at start-up and put the handle in your state.
 
 ### Pool options
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use std::time::Duration;
 use toxi::db::{DbPool, PoolOptions};
 
@@ -82,6 +86,8 @@ let options = PoolOptions {
 .with_retries(5, Duration::from_secs(2));
 
 let db = DbPool::connect_with_options("sqlite::memory:", options).await?;
+# Ok(())
+# }
 ```
 
 | Field | Default | Meaning |
@@ -101,7 +107,8 @@ container does.
 The CLI takes `DATABASE_URL` first and falls back to `[database] url` in
 `toxi.toml`. Your own start-up code does the same by hand:
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use toxi::db::DbPool;
 use toxi::prelude::Config;
 
@@ -111,6 +118,8 @@ let url = std::env::var("DATABASE_URL")
     .filter(|u| !u.is_empty())
     .unwrap_or_else(|| config.database.url.clone());
 let db = DbPool::connect(&url).await?;
+# Ok(())
+# }
 ```
 
 ## Models
@@ -118,7 +127,7 @@ let db = DbPool::connect(&url).await?;
 A model is a struct that maps to one table. It derives `Model` and
 `sqlx::FromRow`, because `Model` requires `FromRow<AnyRow>`.
 
-```rust
+```rust,no_run
 use toxi::db::{sqlx, Model};
 
 #[derive(Debug, Clone, Model, sqlx::FromRow)]
@@ -149,7 +158,8 @@ The derive also writes a `columns` module next to the struct, one
 upper-case constant per field, and the module name is fixed. Keep one
 derived model per module.
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use toxi::db::{sqlx, Database, DbPool, Model};
 
 mod user {
@@ -168,6 +178,8 @@ let found = user::User::query()
     .filter_eq(user::columns::EMAIL, "ada@example.com")
     .fetch_one(&db)
     .await?;
+# Ok(())
+# }
 ```
 
 ### Validation attributes
@@ -190,7 +202,7 @@ the spelling. `save` runs the rules and turns a failure into
 
 A custom rule is an async method on the struct:
 
-```rust
+```rust,no_run
 use toxi::db::{sqlx, Database, Model};
 
 #[derive(Debug, Model, sqlx::FromRow)]
@@ -213,7 +225,8 @@ impl User {
 
 ### CRUD
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use toxi::db::{sqlx, Database, DbPool, Model};
 
 #[derive(Debug, Model, sqlx::FromRow)]
@@ -250,6 +263,8 @@ user.update(&db).await?;
 user.delete(&db).await?;        // soft, this model has deleted_at
 user.restore(&db).await?;
 user.force_delete(&db).await?;  // always a DELETE
+# Ok(())
+# }
 ```
 
 | Method | Receiver | Returns |
@@ -319,7 +334,8 @@ a hand-written impl. For per-model checks next to a derive, use a
 `Model::query()` returns a `ModelQuery<M>`. Builder methods consume and
 return `self`, and nothing runs until a `fetch_*` call.
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use toxi::db::{sqlx, Database, DbPool, Model, Pagination, SortDirection};
 
 #[derive(Debug, Model, sqlx::FromRow)]
@@ -341,6 +357,8 @@ let users = User::query()
     .paginate(Pagination::from_page(1, 20)?)
     .fetch_all(&db)
     .await?;
+# Ok(())
+# }
 ```
 
 | Method | SQL |
@@ -378,7 +396,8 @@ nothing on every backend.
 | `count(&db)` | `OrmResult<i64>`, ignores order and limits |
 | `fetch_paginated(&db)` | `OrmResult<(Vec<M>, i64)>`, the page and the total |
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use toxi::db::{sqlx, Database, DbPool, Model, Pagination};
 
 #[derive(Debug, Model, sqlx::FromRow)]
@@ -396,6 +415,8 @@ let (users, total) = User::query()
     .fetch_paginated(&db)
     .await?;
 let total_pages = (total as f64 / 20.0).ceil() as usize;
+# Ok(())
+# }
 ```
 
 `fetch_paginated` runs two statements: the count ignores ordering and
@@ -403,11 +424,14 @@ paging, and both respect your filters and soft deletes.
 
 ### Pagination
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use toxi::db::Pagination;
 
 let a = Pagination::new(20, 40)?;      // limit 20, offset 40
 let b = Pagination::from_page(3, 20)?; // page 3 of 20, so offset 40
+# Ok(())
+# }
 ```
 
 Pages count from 1. `new` rejects a `limit` of 0, and `from_page`
@@ -421,7 +445,8 @@ page gets 1000. A page number large enough to overflow the offset is an
 `or` takes a closure that builds the members of one OR group. The group
 is ANDed with everything else.
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use toxi::db::{sqlx, Database, DbPool, Filter, FilterGroup, Model, QueryValue};
 
 #[derive(Debug, Model, sqlx::FromRow)]
@@ -449,6 +474,8 @@ let group = FilterGroup::or(vec![
     Filter::Eq { column: "role".to_string(), value: QueryValue::from("editor") },
 ]);
 let staff = User::query().where_group(group).fetch_all(&db).await?;
+# Ok(())
+# }
 ```
 
 Inside the closure only the filter methods count; ordering and limits
@@ -460,7 +487,8 @@ is handed, the same check the filter methods make.
 `QueryBuilder` builds a SQL string rather than a bound query. It is for
 the cases where you want the text and will run it yourself.
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use toxi::db::{Database, DbPool, QueryBuilder};
 
 let db = DbPool::connect("sqlite::memory:").await?;
@@ -475,6 +503,8 @@ let sql = QueryBuilder::new("users")
 // SELECT id, email FROM users WHERE status = 'active' ORDER BY id DESC LIMIT 10 OFFSET 20
 
 let rows = db.query(&sql).await?;
+# Ok(())
+# }
 ```
 
 `build()` returns `Result<String, OrmError>`. The table, the select
@@ -491,7 +521,7 @@ for `ModelQuery`, which binds.
 `HasMany`, `HasOne` and `BelongsTo` load related rows. All three work
 with `i64` ids.
 
-```rust
+```rust,no_run
 use toxi::db::{sqlx, BelongsTo, Database, DbPool, HasMany, Model};
 
 mod author {
@@ -546,7 +576,7 @@ One `get` per parent is the N+1 problem. `eager_load` fetches the
 children of many parents in one `IN (...)` query and keys them by
 parent id.
 
-```rust
+```rust,no_run
 use toxi::db::{sqlx, Database, DbPool, HasMany, Model};
 
 mod author {
@@ -596,7 +626,7 @@ yourself or go through `Child::query()`, which hides them.
 for you. Each one needs all three keys, and the related type has to be
 in scope where the struct is declared.
 
-```rust
+```rust,no_run
 use toxi::db::{sqlx, Database, DbPool, Model};
 
 mod author {
@@ -642,7 +672,8 @@ parent id.
 `with_transaction` begins a transaction and runs the closure. `Ok`
 commits, `Err` rolls back.
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use toxi::db::{sqlx, Database, DbPool};
 
 let db = DbPool::connect("sqlite::memory:").await?;
@@ -670,6 +701,8 @@ db.with_transaction(|tx| {
     }
 })
 .await?;
+# Ok(())
+# }
 ```
 
 Keep the `let tx = tx.clone();` line. Without it the future borrows the
@@ -678,7 +711,8 @@ cheap and share the same underlying transaction.
 
 To drive it by hand:
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use toxi::db::{sqlx, Database, DbPool};
 
 let db = DbPool::connect("sqlite::memory:").await?;
@@ -688,6 +722,8 @@ let tx = db.begin_transaction().await?;
 tx.execute_sql(toxi::db::query("INSERT INTO audit (msg) VALUES (?)").bind("start"))
     .await?;
 tx.commit().await?; // or tx.rollback().await?
+# Ok(())
+# }
 ```
 
 `commit` and `rollback` take `self`. Drop the handle without either and
@@ -702,7 +738,8 @@ query of that unit of work through `tx`.
 
 ### Savepoints
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use toxi::db::{sqlx, Database, DbPool};
 
 let db = DbPool::connect("sqlite::memory:").await?;
@@ -719,6 +756,8 @@ tx.rollback_to_savepoint("before_two").await?; // "two" is gone, "one" stays
 tx.release_savepoint("before_two").await?;
 
 tx.commit().await?;
+# Ok(())
+# }
 ```
 
 Savepoint names are ASCII letters, digits and underscore, non-empty;
@@ -742,7 +781,8 @@ spelling with `?` placeholders, and hand it to `toxi::db::query`. The
 statement is rewritten for the backend when it runs, so `?` becomes
 `$1`, `$2` on PostgreSQL.
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use toxi::db::{sqlx, Database, DbPool};
 use sqlx::Row;
 
@@ -769,6 +809,8 @@ for row in &rows {
 let one = db
     .fetch_one_sql(toxi::db::query("SELECT title FROM posts WHERE id = ?").bind(1_i64))
     .await?;
+# Ok(())
+# }
 ```
 
 | Method | Returns | Notes |
@@ -791,7 +833,7 @@ no `Any` encoding for dates, UUIDs or JSON, so store those as text or
 integers and parse them on the way out. MySQL hands back `TEXT` columns
 as bytes, which is worth a helper:
 
-```rust
+```rust,no_run
 use toxi::db::sqlx;
 use sqlx::Row;
 
@@ -812,7 +854,8 @@ you reach PostgreSQL-only types such as `JSONB` and arrays. The three
 helpers below decode straight into a `FromRow` struct and answer
 `sqlx::Error::Configuration` on another backend.
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use toxi::db::{sqlx, DbPool};
 
 #[derive(Debug, sqlx::FromRow)]
@@ -826,6 +869,8 @@ let db = DbPool::connect("sqlite::memory:").await?;
 let users: Vec<User> = db
     .fetch_all_as("SELECT id, email FROM users WHERE status = $1", |q| q.bind("active"))
     .await?;
+# Ok(())
+# }
 ```
 
 | Method | Returns |
@@ -843,7 +888,8 @@ for the matching backend.
 `QueryCache` is an in-process cache of bytes with a TTL and
 least-recently-used eviction. Nothing calls it for you.
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use std::time::Duration;
 use toxi::db::QueryCache;
 
@@ -860,6 +906,8 @@ let posts: Vec<String> = match cache.get(&key).await {
         fresh
     }
 };
+# Ok(())
+# }
 ```
 
 `get`, `insert`, `remove`, `clear`, `invalidate_prefix`, `len` and
@@ -913,7 +961,8 @@ version is not recorded.
 
 The same logic is a library:
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use toxi::db::{Database, DbPool, MigrationManager};
 
 let db = DbPool::connect("sqlite::memory:").await?;
@@ -922,6 +971,8 @@ let manager = MigrationManager::new("migrations");
 let applied: Vec<String> = manager.apply_pending_migrations_checked(&db).await?;
 let pending = manager.get_pending_migrations_checked(&db).await?;
 let reverted = manager.rollback_migrations_checked(&db, 1).await?;
+# Ok(())
+# }
 ```
 
 | Method | Returns |
@@ -966,7 +1017,8 @@ list of differences:
 Put the pool in your state and clone it in. The `State` extractor takes
 anything `Clone + Send + Sync + 'static`, which `DbPool` is.
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use toxi::db::{sqlx, Database, DbPool, Model};
 use toxi::prelude::*;
 
@@ -997,6 +1049,8 @@ let mut app = Application::new(Config::default());
 app.router_mut().with_state(AppState { db });
 app.router_mut().get("/users", list_users);
 app.router_mut().get("/users/:id", show_user);
+# Ok(())
+# }
 ```
 
 `AnyResult<Response>` is the easy shape here: `?` works on `sqlx::Error`
@@ -1007,7 +1061,7 @@ Toxi `Error` sent through it keeps its own status, so
 For statuses chosen per case, give the handler its own error type and
 write one `From` impl:
 
-```rust
+```rust,no_run
 use toxi::db::OrmError;
 use toxi::prelude::*;
 
@@ -1038,7 +1092,7 @@ that cannot fail returns `Response` on its own, and a closure handler
 returns the response rather than a bare `Ok(..)`, which has no return
 type to infer from:
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 
 fn routes(router: &mut Router) {

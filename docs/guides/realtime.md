@@ -24,7 +24,7 @@ otherwise. `on_upgrade_socket` answers `101 Switching Protocols`
 immediately and spawns a task that runs your closure once the client has
 finished the handshake.
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 use toxi::ws::Message;
 
@@ -77,7 +77,7 @@ returns the connection and a `Subscription`. Your writer task drains the
 subscription and writes to the real socket; `send`, `broadcast` and
 `send_to_user` only put messages into those channels.
 
-```rust
+```rust,no_run
 use std::sync::Arc;
 use toxi::prelude::*;
 use toxi::realtime::{Message, Received, WebSocketConnection, WebSocketManager};
@@ -175,7 +175,7 @@ the router with `with_state`.
 
 `RoomManager` maps a room name to a set of connection ids.
 
-```rust
+```rust,no_run
 use std::sync::Arc;
 use toxi::realtime::{Message, WebSocketManager};
 
@@ -205,7 +205,8 @@ room that nobody has joined gives `WebSocketError::RoomNotFound`.
 the same as the frame type `toxi::ws::Message`. Payloads sit behind an
 `Arc`, so fanning one out to a thousand connections clones pointers.
 
-```rust
+```rust,no_run
+# async fn demo() -> toxi::AnyResult<()> {
 use toxi::realtime::Message;
 
 let text = Message::text("hello");
@@ -213,6 +214,8 @@ let data = Message::json(serde_json::json!({ "room": "general", "body": "hi" }))
 
 let body: Option<&str> = text.as_text();
 let frame = text.to_ws_message()?;
+# Ok(())
+# }
 ```
 
 `to_ws_message` converts to the frame type for writing; `from_ws_message`
@@ -225,7 +228,7 @@ SSE is one-way and runs over plain HTTP, so there is no upgrade and no
 extra feature flag beyond `realtime`. An `SseEvent` formats itself into
 the wire format and you write those strings into a streaming body.
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 use toxi::realtime::SseEvent;
 
@@ -252,7 +255,7 @@ There is no SSE response helper, so build the response yourself.
 a streaming body. This needs `bytes`, `http`, `http-body`,
 `http-body-util`, `hyper` and `tokio-stream` in your own `Cargo.toml`.
 
-```rust
+```rust,no_run
 use bytes::Bytes;
 use http_body::Frame;
 use http_body_util::StreamBody;
@@ -308,7 +311,7 @@ defaults for a stream you drive yourself.
 piece that lets the rest of an application publish without knowing
 whether anyone is listening over a WebSocket, over SSE, or at all.
 
-```rust
+```rust,no_run
 use toxi::realtime::{Event, PubSub};
 
 async fn demo() -> toxi::realtime::Result<()> {

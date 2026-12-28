@@ -46,7 +46,7 @@ variables.
 table name comes from `#[model(table = "...")]`, and without it the name is the
 struct name lowercased with an `s` on the end.
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 use toxi::db::sqlx;
 
@@ -71,7 +71,7 @@ Everything handlers share goes in one struct. It is cloned per request, so hold
 cheap handles: `DbPool` and `TemplateContext` are both `Clone` and share their
 insides.
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 use toxi::template::TemplateContext;
 
@@ -89,7 +89,7 @@ with the `State` extractor.
 
 `Model::query()` builds a typed query. `fetch_all` runs it.
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 use toxi::db::sqlx;
 use toxi::template::{Context, TemplateContext};
@@ -140,7 +140,7 @@ anything at all.
 HTML form sends. Answer it with a 303 so the browser follows with a GET and a
 reload does not post again.
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 use toxi::db::sqlx;
 use toxi::HeaderValue;
@@ -251,7 +251,7 @@ last, because routes match in order. More in [Static files](static-files.md).
 
 ## Wiring it up
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 use toxi::db::sqlx;
 use toxi::template::{Context, TemplateContext};
@@ -362,7 +362,7 @@ project uses migration files and `toxi migrate`, covered in
 Layers that wrap the whole router go through a `ServiceBuilder`, and the result
 is what `Server` runs. CORS is configured on the server rather than as a layer:
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 use toxi::middleware::CompressLayer;
 
@@ -393,7 +393,7 @@ preflight included. Build the config with the `CorsConfig` builders rather
 than `permissive()` when you want specific origins, since the permissive
 default already holds `*`:
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 
 #[tokio::main]
@@ -414,7 +414,7 @@ Per-route work, an API key check or a request tag, is a `tower::Layer` whose
 service implements `Endpoint`. `Router::layer` applies it to every route
 registered after it:
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 use toxi::middleware::tower::Layer;
 use toxi::router::Endpoint;
@@ -487,7 +487,7 @@ toxi = { version = "4", features = ["database", "auth", "templates", "multipart"
 bytes arrive in chunks, so nothing holds the whole upload in memory
 unless the handler asks for it.
 
-```rust
+```rust,no_run
 use toxi::multipart::Multipart;
 use toxi::prelude::*;
 
@@ -537,7 +537,7 @@ declares no length. On top of that, `Limits` bounds the number of fields
 (1000), the size of a collected text field (1 MiB) and the size of a file
 (32 MiB). Pass your own with `Multipart::from_body_with`:
 
-```rust
+```rust,no_run
 use toxi::multipart::{Limits, Multipart};
 use toxi::prelude::*;
 

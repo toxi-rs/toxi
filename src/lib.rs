@@ -83,16 +83,35 @@
 //!
 //! Handlers decide their own error type:
 //!
-//! ```rust,ignore
+//! ```rust,no_run
 //! use toxi::prelude::*;
 //!
+//! # #[derive(Debug)]
+//! # struct MyError;
+//! # impl std::fmt::Display for MyError {
+//! #     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+//! #         f.write_str("no widget")
+//! #     }
+//! # }
+//! # impl From<MyError> for Error {
+//! #     fn from(err: MyError) -> Self { Error::NotFound(err.to_string()) }
+//! # }
+//! # #[derive(Clone)]
+//! # struct MyPool;
+//! # mod some_orm {
+//! #     pub async fn all<P>(_pool: &P) -> std::io::Result<Vec<String>> {
+//! #         Ok(Vec::new())
+//! #     }
+//! # }
 //! // cannot fail
 //! async fn health() -> Response {
 //!     Response::json_val(json!({"status": "ok"}))
 //! }
 //!
 //! // your error, your status, via `impl From<MyError> for toxi::Error`
-//! async fn show() -> Result<Response, MyError> { ... }
+//! async fn show() -> std::result::Result<Response, MyError> {
+//!     Err(MyError)
+//! }
 //!
 //! // anything at all, and `?` just works on it
 //! async fn list(State(pool): State<MyPool>) -> AnyResult<Response> {
@@ -158,7 +177,8 @@ pub use toxi_core::types::{ToxiRequest, ToxiResponse};
 
 /// Re-export `json_response!`: create a JSON response from inline JSON:
 ///
-/// ```rust,ignore
+/// ```rust,no_run
+/// use toxi::json_response;
 /// use toxi::prelude::*;
 ///
 /// async fn health() -> Result<Response> {
@@ -234,7 +254,8 @@ pub use toxi_core::client;
 
 /// Convenience re-exports for ergonomic imports.
 ///
-/// ```rust,ignore
+/// ```rust
+/// # #[allow(unused_imports)]
 /// use toxi::prelude::*;
 /// ```
 pub mod prelude {
@@ -359,3 +380,62 @@ pub mod config_helper;
 
 /// Re-export of [`cors_layer_from_config`].
 pub use config_helper::cors_layer_from_config;
+
+/// The README and the guides are compiled by `cargo test --doc`, so an
+/// example that stops compiling fails the build rather than the reader.
+///
+/// A page is gated on the features its examples need, so `cargo test`
+/// checks what the default feature set can reach and
+/// `cargo test --features full` checks the rest.
+#[cfg(doctest)]
+mod prose {
+    #[cfg(feature = "database")]
+    #[doc = include_str!("../README.md")]
+    pub struct Readme;
+
+    #[doc = include_str!("../docs/guides/getting-started.md")]
+    pub struct GettingStarted;
+
+    #[cfg(feature = "database")]
+    #[doc = include_str!("../docs/guides/database.md")]
+    pub struct Database;
+
+    #[cfg(all(feature = "auth-oauth2", feature = "auth-redis", feature = "database"))]
+    #[doc = include_str!("../docs/guides/authentication.md")]
+    pub struct Authentication;
+
+    #[cfg(all(feature = "auth", feature = "database"))]
+    #[doc = include_str!("../docs/guides/authorization.md")]
+    pub struct Authorization;
+
+    #[cfg(all(feature = "auth", feature = "database"))]
+    #[doc = include_str!("../docs/guides/api-keys.md")]
+    pub struct ApiKeys;
+
+    #[cfg(feature = "queue")]
+    #[doc = include_str!("../docs/guides/background-jobs.md")]
+    pub struct BackgroundJobs;
+
+    #[cfg(feature = "database")]
+    #[doc = include_str!("../docs/guides/bring-your-own.md")]
+    pub struct BringYourOwn;
+
+    #[doc = include_str!("../docs/guides/cli.md")]
+    pub struct Cli;
+
+    #[cfg(all(feature = "database", feature = "templates", feature = "multipart"))]
+    #[doc = include_str!("../docs/guides/fullstack.md")]
+    pub struct Fullstack;
+
+    #[cfg(feature = "realtime")]
+    #[doc = include_str!("../docs/guides/realtime.md")]
+    pub struct Realtime;
+
+    #[cfg(feature = "templates")]
+    #[doc = include_str!("../docs/guides/static-files.md")]
+    pub struct StaticFiles;
+
+    #[cfg(feature = "templates")]
+    #[doc = include_str!("../docs/guides/templating.md")]
+    pub struct Templating;
+}

@@ -41,7 +41,7 @@ belongs to an integer user id.
 
 ## Issuing a key
 
-```rust
+```rust,no_run
 use toxi::auth::ApiKey;
 use toxi::prelude::*;
 
@@ -83,7 +83,7 @@ implementing `toxi::db::Database`.
 
 Every fallible one is a `toxi::db::Result`.
 
-```rust
+```rust,no_run
 use toxi::auth::ApiKey;
 use toxi::prelude::*;
 
@@ -111,7 +111,7 @@ the row. Passwords are the opposite case and use Argon2.
 `ApiKeyMiddleware` pulls the key off the request, verifies it, and puts
 the owner's `i64` user id into the request extensions.
 
-```rust
+```rust,no_run
 use std::sync::Arc;
 use toxi::auth::ApiKeyMiddleware;
 use toxi::prelude::*;
@@ -170,7 +170,7 @@ check to run.
 
 `allow_query_param()` also accepts `?api_key=<key>`:
 
-```rust
+```rust,no_run
 use std::sync::Arc;
 use toxi::auth::ApiKeyMiddleware;
 use toxi::prelude::*;
@@ -191,7 +191,7 @@ header, and treat every key that arrives that way as already disclosed.
 To check every route in a router rather than calling `authenticate` at the
 top of each handler, wrap them in an `Endpoint` layer:
 
-```rust
+```rust,no_run
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -249,7 +249,7 @@ back with `req.extensions().get::<i64>()`.
 
 Two handlers: one lists, one revokes. Neither ever sees a plain key.
 
-```rust
+```rust,no_run
 use toxi::auth::ApiKey;
 use toxi::prelude::*;
 

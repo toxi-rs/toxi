@@ -30,7 +30,7 @@ and the binary it installs is called `toxi`.
 
 ## A first server
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 
 async fn hello() -> Response {
@@ -66,7 +66,7 @@ Three shapes, chosen per handler. They mix freely in one router.
 
 A handler that cannot fail returns the response:
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 
 async fn health() -> Response {
@@ -78,7 +78,7 @@ A handler with its own error type returns it. One `From` impl decides
 what status each case answers with, and the handler never mentions a
 framework type:
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 
 #[derive(Debug, thiserror::Error)]
@@ -103,7 +103,7 @@ async fn widget() -> std::result::Result<Response, AppError> {
 A handler that talks to a library Toxi has never heard of returns
 `AnyResult`, and `?` works on whatever that library hands back:
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 
 async fn scratch() -> AnyResult<Response> {
@@ -123,7 +123,7 @@ which keeps the original in the source chain.
 A closure handler needs its return type to be inferable. Return the
 response rather than a bare `Ok(..)`:
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 
 fn routes(router: &mut Router) {
@@ -137,7 +137,7 @@ A handler takes up to twelve extractors, and they run left to right.
 `Json<T>`, `Form<T>` and `Body<T>` each read the request body, so use at
 most one of them per handler.
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 
 #[derive(Deserialize)]
@@ -219,7 +219,7 @@ Every `Error` variant carries a status: `BadRequest` 400, `Unauthorized`
 `with_state` stores one value per type and `State<T>` asks for it back.
 The value has to be `Clone + Send + Sync + 'static`.
 
-```rust
+```rust,no_run
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use toxi::prelude::*;
@@ -249,7 +249,7 @@ registered and you get a 500, not a compile error.
 `Application` is a convenience over `Server::new(router).listen(addr)`.
 When you want layers around the router, take the router out and wrap it.
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 
 #[tokio::main]

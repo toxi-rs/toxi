@@ -6,7 +6,9 @@ what `toxi-db` is, so the data layer is yours to pick: sqlx, diesel,
 sea-orm, rbatis, welds, ormlite, a REST client, a text file, or something
 that does not exist yet.
 
-This is a supported path, not a workaround. Everything below compiles.
+This is a supported path, not a workaround. Every example below is
+compiled by `cargo test --doc`, apart from the diesel and sea-orm ones,
+which say so where they sit.
 
 ## Four ways to take less
 
@@ -33,7 +35,7 @@ Three shapes. Pick per handler, mix them in one router.
 
 ### It cannot fail
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 
 async fn health() -> Response {
@@ -46,7 +48,7 @@ async fn health() -> Response {
 Write one `From` impl and the handler never mentions a framework type
 again. The impl is where you decide what status each case answers with.
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -94,7 +96,7 @@ async fn show(
 `AnyResult<Response>` takes any error at all, so `?` works with no `From`
 impl anywhere.
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -116,7 +118,7 @@ async fn show(State(pool): State<SqlitePool>) -> AnyResult<Response> {
 status, so `Err(Error::NotFound(..))?` inside one of these is still a 404.
 For a foreign error that should not be a 500:
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 
 fn conflict(err: sqlx::Error) -> Error {
@@ -131,7 +133,7 @@ which picks the status and keeps the original error in the source chain.
 The `State` extractor takes anything `Clone + Send + Sync + 'static`.
 Connection pools usually already are.
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 
 async fn show(State(pool): State<SqlitePool>, Path(id): Path<i64>) -> AnyResult<Response> {
@@ -159,7 +161,11 @@ goes in an `Arc<Mutex<_>>` like anywhere else.
 
 ## diesel
 
-```rust
+Not compiled by this crate's doctests: `diesel` is the crate the section
+is teaching, and pulling it in as a dev-dependency here would add a C
+build to a page that is only showing you the shape.
+
+```rust,ignore
 use std::sync::{Arc, Mutex};
 
 use diesel::prelude::*;
@@ -193,7 +199,10 @@ async fn show(State(conn): State<Conn>, Path(id): Path<i64>) -> AnyResult<Respon
 
 ## sea-orm
 
-```rust
+Not compiled by this crate's doctests, for the same reason as the diesel
+section above: `sea_orm` is the crate being taught, not one Toxi uses.
+
+```rust,ignore
 use sea_orm::entity::prelude::*;
 use sea_orm::DatabaseConnection;
 use toxi::prelude::*;
@@ -223,7 +232,7 @@ async fn show(State(db): State<DatabaseConnection>, Path(id): Path<i64>) -> AnyR
 
 toxi-db where it suits and raw SQL everywhere else, against the same pool:
 
-```rust
+```rust,no_run
 use toxi::db::Model;
 use toxi::prelude::*;
 

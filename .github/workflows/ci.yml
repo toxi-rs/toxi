@@ -51,3 +51,8 @@ jobs:
         run: cargo check --all-targets --features full
       - name: Run tests
         run: cargo test
+      # The README and the guides in docs/ are included as doctests, and the
+      # pages for the queue, realtime and the rest are gated on features the
+      # default set does not turn on. Without this step nothing compiles them.
+      - name: Run the doctests over the whole of docs/
+        run: cargo test --doc --features full

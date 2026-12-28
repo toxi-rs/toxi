@@ -10,7 +10,7 @@ less.
 toxi = "4"
 ```
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 
 async fn hello(_req: Request) -> Result<Response> {
@@ -47,7 +47,7 @@ A handler returns the response when it cannot fail, its own error type
 when it can, or `AnyResult<Response>` when it wants `?` to work on an
 error Toxi has never heard of:
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 
 #[derive(Serialize, sqlx::FromRow)]

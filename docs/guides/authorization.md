@@ -68,7 +68,7 @@ seeder; see [Database](database.md).
 
 ## Role and Permission
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 
 // Role:       id, name, description, created_at, updated_at
@@ -99,7 +99,7 @@ async fn demo(db: &DbPool, role: &Role) -> AnyResult<()> {
 
 The query layer. One SQL statement per call, no caching.
 
-```rust
+```rust,no_run
 use std::sync::Arc;
 use toxi::auth::AuthorizationService;
 use toxi::prelude::*;
@@ -138,7 +138,7 @@ that code at least as tightly as what it unlocks.
 Guards that read the user id off the request and answer for that user.
 Build one with the name to check and an `Arc<dyn Database>`.
 
-```rust
+```rust,no_run
 use std::sync::Arc;
 use toxi::auth::{RequirePermission, RequireRole};
 use toxi::prelude::*;
@@ -170,7 +170,7 @@ check. That one line is usually what you want.
 `Granted`, which carries `#[must_use]`, so a result you drop is a warning
 rather than a check that silently passes:
 
-```rust
+```rust,no_run
 use std::sync::Arc;
 use toxi::auth::{Granted, RequireRole};
 use toxi::prelude::*;
@@ -211,7 +211,7 @@ Routes do not take middleware one at a time. Put the guard on a router
 with `Router::layer`, which takes a `tower::Layer` whose service
 implements `Endpoint`:
 
-```rust
+```rust,no_run
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -271,7 +271,7 @@ it behind the auth layer or do the token check inside the gate.
 `Claims` can carry `roles` and `permissions`, and `claims.has_role("admin")`
 reads them without a query:
 
-```rust
+```rust,no_run
 use toxi::auth::Claims;
 use toxi::prelude::*;
 
@@ -297,7 +297,7 @@ The guards answer "may this user delete posts", not "may this user delete
 *this* post". Ownership is a query of your own, next to the one that loads
 the row:
 
-```rust
+```rust,no_run
 use std::sync::Arc;
 use toxi::auth::AuthorizationService;
 use toxi::prelude::*;

@@ -26,7 +26,7 @@ toxi = { version = "4", default-features = false, features = ["templates"] }
 template on the first render and keeps them. Cloning is cheap, so it lives in
 the router state and every handler shares it.
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 use toxi::template::{Context, TemplateContext};
 
@@ -78,7 +78,7 @@ executable, so run the server from the project root or pass an absolute path.
 Templates are compiled once. To pick up edits on a running server, call
 `reload`:
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 use toxi::template::TemplateContext;
 
@@ -96,7 +96,7 @@ against the old one. If the rebuild fails, the old engine stays.
 `Context` is a map from names to JSON values. `set` takes anything that
 implements `Serialize`:
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 use toxi::template::Context;
 
@@ -303,7 +303,7 @@ for that tag. Keep them off anything a user typed.
 A filter is an `fn(&str) -> String`. Register it on a `TemplateEngine`, which
 is the engine `TemplateContext` wraps, and share the engine behind an `Arc`:
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 use toxi::template::{Context, TemplateEngine};
 use std::sync::Arc;
@@ -354,7 +354,7 @@ custom filter is escaped like any other, unless the tag also carries `safe`.
 `TemplateEngine::render_response` skips a step when the whole handler is one
 render:
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 use toxi::template::{Context, TemplateEngine};
 use std::sync::Arc;
@@ -446,7 +446,7 @@ itself recurses until the stack runs out.
 `TemplateEngine::add_template` registers a template from a string, which suits
 tests and templates embedded with `include_str!`:
 
-```rust
+```rust,no_run
 use toxi::template::{Context, TemplateEngine};
 
 let mut engine = TemplateEngine::new();
@@ -466,7 +466,7 @@ assert_eq!(engine.render("page.html", &ctx).unwrap(), "<h1>Hello</h1>");
 A single `Template` renders on its own, with the built-in filters and no engine
 behind it, so it handles everything except `extends` and `include`:
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 use toxi::template::{Context, Template};
 
@@ -491,7 +491,7 @@ Every call returns `toxi_template::Result<T>`, an alias for
 The message names templates and variables, so log it and answer with something
 generic:
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 use toxi::template::{Context, TemplateContext};
 
@@ -513,7 +513,7 @@ fn page(templates: &TemplateContext, name: &str, ctx: &Context) -> Result<Respon
 Assert on the whole output of the templates that matter, so a tag typo shows up
 in the test run rather than in the browser:
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 use toxi::template::{Context, TemplateEngine};
 

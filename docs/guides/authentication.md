@@ -41,7 +41,8 @@ from them.
 
 Argon2id, with a fresh random salt per password.
 
-```rust
+```rust,no_run
+# async fn demo() -> std::result::Result<(), Box<dyn std::error::Error>> {
 use toxi::auth::{hash_password, verify_password};
 
 let hash = hash_password("correct horse battery staple")
@@ -49,6 +50,8 @@ let hash = hash_password("correct horse battery staple")
 let ok = verify_password("correct horse battery staple", &hash)
     .map_err(|e| e.to_string())?;
 assert!(ok);
+# Ok(())
+# }
 ```
 
 `hash_password` returns a PHC string starting with `$argon2id$`. It
@@ -70,7 +73,8 @@ difference reads out your user list. `verify_password_or_dummy` hashes
 against a fixed dummy when there is no stored hash, so both paths cost the
 same:
 
-```rust
+```rust,no_run
+# async fn demo() -> std::result::Result<(), Box<dyn std::error::Error>> {
 use toxi::auth::verify_password_or_dummy;
 
 // `stored` is None when no account matched the address.
@@ -78,6 +82,8 @@ let stored: Option<String> = None;
 let ok = verify_password_or_dummy("hunter2", stored.as_deref())
     .map_err(|e| e.to_string())?;
 assert!(!ok);
+# Ok(())
+# }
 ```
 
 Return one message for both cases, "invalid email or password", and the
@@ -89,7 +95,7 @@ Both functions are synchronous and deliberately slow, so calling them
 straight from a handler holds a runtime worker for the whole computation.
 Under load, move them off:
 
-```rust
+```rust,no_run
 use toxi::auth::hash_password;
 use toxi::prelude::*;
 
@@ -121,7 +127,7 @@ Verifying needs no database read.
 | `roles` | `Option<Vec<String>>` | Left out of the token when `None` |
 | `permissions` | `Option<Vec<String>>` | Left out when `None` |
 
-```rust
+```rust,no_run
 use toxi::auth::Claims;
 
 let claims = Claims::new("42".to_string(), 3600)
@@ -141,7 +147,8 @@ strings and answer `false` when the list is `None`.
 Build one at start-up and share it. It derives its keys once, so a shared
 manager does no key setup per request.
 
-```rust
+```rust,no_run
+# async fn demo() -> std::result::Result<(), Box<dyn std::error::Error>> {
 use std::sync::Arc;
 use toxi::auth::{Claims, JwtManager};
 
@@ -152,6 +159,8 @@ let token = jwt
     .map_err(|e| e.to_string())?;
 let claims: Claims = jwt.verify(&token).map_err(|e| e.to_string())?;
 assert_eq!(claims.sub, "42");
+# Ok(())
+# }
 ```
 
 | Method | Signature |
@@ -168,12 +177,15 @@ decodes into `Claims`, so a custom payload needs at least `sub`, `exp`,
 secret)` do the same in one call, building a manager each time. Good for
 tests and scripts.
 
-```rust
+```rust,no_run
+# async fn demo() -> std::result::Result<(), Box<dyn std::error::Error>> {
 use toxi::auth::{create_token, verify_token};
 
 let token = create_token("42".to_string(), "secret", 3600)
     .map_err(|e| e.to_string())?;
 let claims = verify_token(&token, "secret").map_err(|e| e.to_string())?;
+# Ok(())
+# }
 ```
 
 ### What verification checks
@@ -201,7 +213,7 @@ goes on in one of two places.
 **Around the whole router**, for anything implementing `tower::Service`
 over Toxi's request and response types. `AuthLayer` is one of those:
 
-```rust
+```rust,no_run
 use toxi::auth::middleware::AuthLayer;
 use toxi::prelude::*;
 
@@ -244,7 +256,7 @@ pure API and a poor fit for an app with a login page.
 `tower::Layer` whose service implements `Endpoint`, Toxi's own one-method
 handler trait, and it applies to routes registered after it:
 
-```rust
+```rust,no_run
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -310,7 +322,7 @@ cost is that a new route is public until you add the call.
 To get the layer's behaviour for some paths only, build two routers and
 pick between them with a small service of your own:
 
-```rust
+```rust,no_run
 use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll};
@@ -387,7 +399,7 @@ request extensions, and handlers read them back by type.
 | `SessionLayer` | `Arc<Session>`, `String` (the session's `user_id`), plus `i64` when it parses |
 | `ApiKeyMiddleware::authenticate` | `i64`, the key owner's user id |
 
-```rust
+```rust,no_run
 use std::sync::Arc;
 use toxi::auth::{Claims, Session};
 use toxi::prelude::*;
@@ -416,7 +428,7 @@ arrives and the `i64` does not.
 Putting the pieces together: look the account up, verify in constant time,
 mint a token.
 
-```rust
+```rust,no_run
 use std::sync::Arc;
 use toxi::auth::{verify_password_or_dummy, Claims, JwtManager};
 use toxi::prelude::*;
@@ -487,7 +499,8 @@ in a cookie. Pick it over a JWT when a login has to end on demand.
 | `SessionManager` | A wrapper over `Arc<dyn SessionStore>` |
 | `SessionLayer` | The layer that loads the session from the cookie |
 
-```rust
+```rust,no_run
+# async fn demo() -> std::result::Result<(), Box<dyn std::error::Error>> {
 use std::sync::Arc;
 use toxi::auth::{InMemorySessionStore, Session, SessionLayer, SessionManager, SessionStore};
 use toxi::prelude::*;
@@ -502,6 +515,8 @@ session.set_data("theme".to_string(), json!("dark"));
 let id = manager.create(session).await.map_err(|e| e.to_string())?;
 let loaded: Option<Arc<Session>> = manager.get(&id).await.map_err(|e| e.to_string())?;
 manager.delete(&id).await.map_err(|e| e.to_string())?;
+# Ok(())
+# }
 ```
 
 `Session::id` is a random UUID v4 and `user_id` is a `String`, so UUID and
@@ -517,13 +532,16 @@ in-memory store also sweeps itself once it is holding enough entries.
 
 ### Redis
 
-```rust
+```rust,no_run
+# async fn demo() -> std::result::Result<(), Box<dyn std::error::Error>> {
 use std::sync::Arc;
 use toxi::auth::{RedisSessionStore, SessionStore};
 
 let store: Arc<dyn SessionStore> =
     Arc::new(RedisSessionStore::new("redis://127.0.0.1/", "myapp:session")
         .map_err(|e| e.to_string())?);
+# Ok(())
+# }
 ```
 
 Needs `features = ["auth-redis"]`. Keys carry the hash and the session as
@@ -539,7 +557,7 @@ sessions have expired.
 
 ### The layer
 
-```rust
+```rust,no_run
 use std::sync::Arc;
 use toxi::auth::{InMemorySessionStore, SessionLayer, SessionStore};
 use toxi::prelude::*;
@@ -569,7 +587,7 @@ on the request and re-sends the cookie with a fresh `Max-Age`.
 The layer never creates or deletes sessions. Your handlers do, and the
 login response sets the first cookie itself:
 
-```rust
+```rust,no_run
 use std::sync::Arc;
 use toxi::auth::{Session, SessionManager};
 use toxi::prelude::*;
@@ -626,7 +644,8 @@ state changes off GET routes and add a CSRF check for cookie logins.
 Behind `features = ["auth-oauth2"]`. Sign the user in somewhere else, then
 mint your own token or session.
 
-```rust
+```rust,no_run
+# async fn demo() -> std::result::Result<(), Box<dyn std::error::Error>> {
 use toxi::auth::oauth2::{generate_pkce, OAuth2Client, OAuth2Config, ProviderConfig};
 
 let config: OAuth2Config = ProviderConfig::github().to_config(
@@ -651,6 +670,8 @@ let profile = client
     .get_userinfo(&tokens.access_token)
     .await
     .map_err(|e| e.to_string())?;
+# Ok(())
+# }
 ```
 
 `ProviderConfig::google()`, `github()` and `microsoft()` carry the three
@@ -663,7 +684,7 @@ check that stops a forged callback. `refresh_token` trades a refresh token for a
 
 TOTP, the six digit kind from an authenticator app.
 
-```rust
+```rust,no_run
 use toxi::auth::security::two_factor;
 
 let secret = two_factor::generate_secret();
@@ -683,7 +704,7 @@ Verify with a `TotpGuard`. The
 guard caps attempts per user per window and consumes the step a code
 belongs to, so a code cannot be used twice:
 
-```rust
+```rust,no_run
 use std::sync::Arc;
 use toxi::auth::security::two_factor::{self, CodeCheck, TotpGuard};
 use toxi::auth::security::TotpCipher;
@@ -739,7 +760,7 @@ feature. The column holds the sealed secret, 76 characters for one from
 
 Two small token stores, also behind `database`.
 
-```rust
+```rust,no_run
 use toxi::auth::security::{email_verification, password_reset};
 use toxi::prelude::*;
 
