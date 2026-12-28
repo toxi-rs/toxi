@@ -117,6 +117,11 @@ grpc = ["toxi-core/grpc"]
 client = ["toxi-core/client"]
 # AWS Lambda custom runtime, for `--type serverless` projects.
 lambda = ["toxi-core/lambda"]
+# Vercel Functions: `toxi::serverless::vercel::serve(router)`.
+vercel = ["toxi-core/vercel"]
+# `Server::exit_when_idle`, for hosts that restart a stopped machine on the
+# next request.
+idle-exit = ["toxi-core/idle-exit"]
 # Swap rustls onto aws-lc-rs. Faster at AES-GCM, wants cmake and a C
 # compiler, and breaks the static musl build the CLI ships.
 tls-aws-lc = ["toxi-core/tls-aws-lc"]
