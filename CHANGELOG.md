@@ -8,32 +8,47 @@ which remains the full documentation hub.
 
 ### Added
 
-- `toxi::core`, a re-export of `toxi-core` itself. The facade flattens the parts it knows about, and anything it did not name was unreachable: an application depending on `toxi` could not write `toxi_core::` because it does not depend on that crate directly.
-- The body type and the streaming pieces in the prelude: `Body`, `BodySender`, `BodyError` and `BodyClosed`. toxi-core 4.0.0 can stream a response body, and none of it could be named through the facade, so the fix was unusable by anyone depending on `toxi`. `examples/sse.rs` is a Server-Sent Events endpoint and a browser client, built from the prelude alone.
-- `client` feature, passing `toxi-core/client` through: `toxi::client::Client` is a pooled outbound HTTP client with a deadline on every call, the same `Body` as the server so a gateway passes a body through without a copy, and `RetryPolicy` and `CircuitBreaker` when you ask for them. `Client`, `ClientError` and `ClientResponse` are in the prelude when the feature is on, and it is in `full`.
-- The feature table in the crate docs and the README listed neither `multipart`, `ws`, `client` nor `grpc`, which are all reachable through the facade. All four are in it now.
-
-- The `toxi::impl_handler_for_fn!` re-export is gone. The macro it pointed at could not be used from another crate at all: the impl it writes has an uncovered type parameter in the self position, so the orphan rule refuses it (E0210). Past twelve extractors, bundle some of them into one type implementing `FromRequest` and take that.
-- `multipart` feature, passing `toxi-core/multipart` through: `toxi::multipart::Multipart` is an extractor for `multipart/form-data` that reads a body field by field and streams a file to disk without holding it. `Multipart` and `Field` are in the prelude when the feature is on.
-- `full` now includes `multipart` and `ws`.
-
-- `ws` feature, passing `toxi-core/ws` through: `WebSocketUpgrade::on_upgrade_socket` hands a handler a socket that batches a pipelined client's frames behind `recv` and `send`.
-- `RequestId` and `RequestIdLayer` in the prelude. Propagating a request id across a hop is the first thing a service behind another service needs, and reaching for `toxi_middleware` to do it is a hint the facade is incomplete.
-- `lambda` feature, passing `toxi-core/lambda` through: `toxi::serverless::serve` runs a `Router` as an AWS Lambda custom runtime, and `toxi::serverless::serve_events` runs a closure against the triggers that carry no HTTP.
-- `openapi` feature. `toxi-openapi` was an optional dependency that no feature enabled and nothing re-exported, so a crate we publish could not be reached through the facade at all. `toxi::openapi` now, with `OpenApiSpec`, `OpenApiBuilder` and `ToSchema` in the prelude, and it is in `full`.
+- `toxi::core`, a re-export of `toxi-core` itself.
+- `Body`, `BodySender`, `BodyError` and `BodyClosed` in the prelude, for streaming responses. `examples/sse.rs` shows a Server-Sent Events endpoint.
+- `client` feature: `toxi::client::Client`, a pooled HTTP client with timeouts, retries and a circuit breaker. `Client`, `ClientError` and `ClientResponse` are in the prelude when it is on.
+- `multipart` feature: the `toxi::multipart::Multipart` extractor for file uploads. `Multipart` and `Field` are in the prelude when it is on.
+- `ws` feature: `WebSocketUpgrade::on_upgrade_socket`.
+- `grpc` feature: gRPC server and client.
+- `lambda` feature: `toxi::serverless::serve` and `serve_events` for AWS Lambda.
+- `openapi` feature: `toxi::openapi`, with `OpenApiSpec`, `OpenApiBuilder` and `ToSchema` in the prelude.
+- `RequestId` and `RequestIdLayer` in the prelude.
+- `full` includes `multipart`, `ws`, `client` and `openapi`.
+- `http3`, `tls-ring` and `tls-aws-lc` features, passed through to toxi-core. `tls-ring` and `tls-aws-lc` pick the TLS crypto provider.
+- `AnyError` and `AnyResult` in the prelude: a handler can return `Result<Response, E>` for any `E: Into<Error>`, `AnyResult<Response>` for any error at all, or a plain `Response`.
 
 ### Changed
 
-- **Breaking:** the `Body<T>` request-body extractor in the prelude is `RawBody<T>`. `Body` in the prelude is the response body type, which is what the name means everywhere else in the framework. The two shared a name, and naming the body type in a handler gave "missing generics for struct `toxi::Body`" pointing at the extractor.
-- **Breaking:** `default` is `database`, `auth`, `templates`, `utils`. `queue`, `cache`, `realtime`, `mail`, `storage`, `graphql`, `plugin` and `security` are opt-in. `features = ["full"]` gets the old surface back, plus `openapi`. It does not turn on `http3`, which does not build everywhere.
-- **Breaking:** `auth` no longer brings OAuth2 or the Redis session store. Add `auth-oauth2` and `auth-redis`.
-- **Breaking:** `auth` no longer implies `database`. With both, which is the default, nothing changes. With `auth` alone you get JWT, sessions, OAuth2 and password hashing, and no ORM is compiled. The parts that read a database, `AuthorizationService`, the role and permission guards, `ApiKey` and the `security` token stores, come with `database`.
+- **Breaking:** the request body extractor in the prelude is `RawBody<T>`. `Body` is the body type.
+- **Breaking:** `default` is `database`, `auth`, `templates` and `utils`. `queue`, `cache`, `realtime`, `mail`, `storage`, `graphql`, `plugin` and `security` are opt-in. `features = ["full"]` turns them all on.
+- **Breaking:** OAuth2 needs `auth-oauth2` and the Redis session store needs `auth-redis`.
+- **Breaking:** `auth` no longer turns on `database`. With `auth` alone you get JWT, sessions, OAuth2 and password hashing without the ORM. The database-backed parts (`AuthorizationService`, role and permission guards, `ApiKey`, the token stores) need `database`.
 - **Breaking:** `storage` is local files only. S3 is `storage-s3`.
-- **Breaking:** tower-http is down to `cors`, so `middleware::tower_http::*` and `prelude::CompressionLayer` need `tower-http-full`.
-- **Breaking:** `db::sqlx` has no `query!`, `query_as!` or `migrate!`. Use `sqlx-full`.
-- Dropped the unused `chrono` dependency, and `tokio` moved to dev-dependencies.
-- A default build compiles substantially fewer crates than 3.x, with correspondingly less peak memory, build time and target directory. The figures measured during the work are not reproducible from this tree, so they are not quoted.
-- See [BREAKING-4.0.0.md](https://github.com/toxi-rs/toxi/blob/main/BREAKING-4.0.0.md) for the migration, and the sub-crate changelogs for the security fixes behind this release.
+- **Breaking:** `middleware::tower_http::*` and `prelude::CompressionLayer` need `tower-http-full`.
+- **Breaking:** `db::sqlx` has no `query!`, `query_as!` or `migrate!` without `sqlx-full`.
+- **Breaking:** `RateLimiter::with_db` comes with `database` (on by default).
+- **Breaking:** `toxi::impl_handler_for_fn!` is removed. To take more than twelve extractors, group some into one type that implements `FromRequest`.
+- **Breaking:** the breaking changes of the member crates reach you through the facade. The ones most upgrades hit: add `?` after `QueryBuilder::build()`; a closure handler returning a bare `Ok(..)` needs a return type or can return the `Response`; `Router::with_cors` is now `Server::with_cors`; `WebSocketConnection::new` returns a `Subscription`; `RequireRole::check` and `RequirePermission::check` return `Granted`; the request id extension is `RequestId`, not `String`. Each crate's changelog lists the rest with what to change.
+- With no `TOXI_ENV` set, an app runs as production: 5xx bodies carry only the status and the debug error page is not shown. Set `TOXI_ENV=development` on development machines.
+- A default build compiles fewer crates than 3.x.
+- The minimum supported Rust version is now 1.89. The `storage-s3` feature, and therefore `full`, needs Rust 1.94.1 because the AWS SDK requires it.
+- See [BREAKING-4.0.0.md](https://github.com/toxi-rs/toxi/blob/main/BREAKING-4.0.0.md) for the migration guide.
+
+### Security
+
+Fixed in the member crates and picked up by upgrading:
+
+- `sanitize_html` and `strip_tags` (toxi-security) run on ammonia. The 3.x sanitizer could be bypassed and could assemble a working payload from inert markup.
+- `QueryBuilder` (toxi-db) no longer interpolates identifiers and escapes values for the chosen dialect, closing an SQL injection that depended on call order.
+- 5xx responses and gRPC errors (toxi-core) no longer send internal error text, such as database connection details, to callers.
+- `RequestId` (toxi-middleware) validates the incoming header instead of copying caller input into logs.
+- CSRF protection (toxi-middleware) accepts correct tokens, and allowing frames no longer drops other security headers.
+- toxi-auth hashes reset and verification tokens, encrypts TOTP secrets, and compares OAuth2 state in constant time.
+- `NamespacedCache::flush` (toxi-cache) clears only its namespace instead of the whole store.
 
 ## 3.2.2 - 2026-12-17
 

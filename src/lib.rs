@@ -1,16 +1,15 @@
-//! # Toxi Web Framework
+//! # Toxi
 //!
-//! **Toxi** is a modular, batteries-included web framework for Rust.
-//! Built on `hyper` and `tokio`, it provides a complete stack for building
-//! production HTTP services: routing, ORM, authentication, real-time
-//! communication, background jobs, caching, storage, templates, email,
-//! and OpenAPI generation.
+//! A web framework for Rust: routing, an ORM, authentication, templates,
+//! WebSockets, background jobs, caching, storage, email and OpenAPI, in one
+//! crate. Each part is behind a feature flag and is also available as its
+//! own crate.
 //!
-//! ## Quick Start
+//! ## Quick start
 //!
 //! ```toml
 //! [dependencies]
-//! toxi = { version = "4", features = ["full"] }
+//! toxi = "4"
 //! tokio = { version = "1", features = ["full"] }
 //! serde = { version = "1", features = ["derive"] }
 //! ```
@@ -30,58 +29,53 @@
 //! }
 //! ```
 //!
-//! ## Feature Flags
+//! ## Feature flags
 //!
-//! Enable only what you need via Cargo features:
-//!
-//! | Feature     | Crate               | Description                           |
+//! | Feature     | Crate               | Adds                                  |
 //! |-------------|---------------------|---------------------------------------|
-//! | `database`  | `toxi-db`           | ORM with relationships & migrations, and auth's RBAC and API keys |
-//! | `auth`      | `toxi-auth`         | JWT, sessions, OAuth2, 2FA, hashing   |
-//! | `queue`     | `toxi-queue`        | Background job orchestration          |
-//! | `cache`     | `toxi-cache`        | In-memory and Redis caching           |
-//! | `realtime`  | `toxi-realtime`     | WebSocket and SSE                     |
-//! | `templates` | `toxi-template`     | Server-side rendering                 |
-//! | `mail`      | `toxi-mail`         | SMTP email delivery                   |
+//! | `database`  | `toxi-db`           | ORM and migrations, plus database-backed roles, permissions and API keys. Default |
+//! | `auth`      | `toxi-auth`         | JWT, sessions, 2FA, password hashing. Default |
+//! | `templates` | `toxi-template`     | Server-side templates. Default        |
+//! | `utils`     | `toxi-utils`        | String, date and validation helpers. Default |
+//! | `queue`     | `toxi-queue`        | Background jobs                       |
+//! | `cache`     | `toxi-cache`        | In-memory and Redis cache             |
+//! | `realtime`  | `toxi-realtime`     | WebSocket rooms and SSE               |
+//! | `mail`      | `toxi-mail`         | Email over SMTP                       |
 //! | `storage`   | `toxi-storage`      | Local file storage                    |
-//! | `security`  | `toxi-security`     | Crypto primitives                     |
-//! | `utils`     | `toxi-utils`        | String, date, validation helpers      |
-//! | `graphql`   | `toxi-graphql`      | GraphQL integration                   |
-//! | `plugin`    | `toxi-plugin`       | Plugin lifecycle hooks                |
-//! | `openapi`   | `toxi-openapi`      | OpenAPI spec generation               |
-//! | `auth-oauth2` | `toxi-auth`       | OAuth2 client and provider (HTTP client) |
+//! | `security`  | `toxi-security`     | Encryption, hashing and signing       |
+//! | `graphql`   | `toxi-graphql`      | GraphQL                               |
+//! | `plugin`    | `toxi-plugin`       | Plugins                               |
+//! | `openapi`   | `toxi-openapi`      | OpenAPI document generation           |
+//! | `auth-oauth2` | `toxi-auth`       | OAuth2 client and provider            |
 //! | `auth-redis`  | `toxi-auth`       | Redis session store                   |
-//! | `storage-s3`  | `toxi-storage`    | S3 backend (AWS SDK)                  |
+//! | `storage-s3`  | `toxi-storage`    | S3 storage                            |
 //! | `tower-http-full` | `tower-http`  | All tower-http layers                 |
-//! | `sqlx-full`   | `toxi-db`         | sqlx::query!, query_as!, migrate!     |
-//! | `multipart` | `toxi-core`         | `multipart/form-data` uploads         |
-//! | `ws`        | `toxi-core`         | WebSocket frames                      |
-//! | `client`    | `toxi-core`         | Outbound HTTP, pooled, with deadlines |
-//! | `grpc`      | `toxi-core`         | Unary gRPC, both halves. Not in `full` |
-//! | `full`      | all of the above    | Everything in this table except `grpc` |
+//! | `sqlx-full`   | `toxi-db`         | sqlx `query!`, `query_as!`, `migrate!` |
+//! | `multipart` | `toxi-core`         | File uploads                          |
+//! | `ws`        | `toxi-core`         | WebSocket messages                    |
+//! | `client`    | `toxi-core`         | Outbound HTTP client                  |
+//! | `grpc`      | `toxi-core`         | gRPC server and client. Not in `full` |
+//! | `lambda`    | `toxi-core`         | AWS Lambda runtime. Not in `full`     |
+//! | `http3`     | `toxi-core`         | HTTP/3. Not in `full`                 |
+//! | `full`      |                     | Everything except `grpc`, `lambda` and `http3` |
 //!
-//! `default` is `database`, `auth`, `templates` and `utils`.
+//! ## Use your own data layer
 //!
-//! `full` does not turn on `http3`, which does not build everywhere.
-//!
-//! ## Bring your own everything
-//!
-//! Batteries included means batteries removable. Nothing in the request
-//! path, the extractors, the router or the error type knows what
-//! `toxi-db` is, so any data layer works, named here or not.
+//! The router, extractors and error type do not depend on `toxi-db`, so
+//! any data layer works.
 //!
 //! ```toml
 //! # HTTP, routing and extractors. No ORM, no auth, no templates.
 //! toxi = { version = "4", default-features = false }
 //!
-//! # Auth without the ORM: JWT, sessions, OAuth2, password hashing.
+//! # Auth without the ORM: JWT, sessions, password hashing.
 //! toxi = { version = "4", default-features = false, features = ["auth"] }
 //!
-//! # Or skip the facade and take the one crate.
+//! # Or use the core crate directly.
 //! toxi-core = "4"
 //! ```
 //!
-//! Handlers decide their own error type:
+//! Handlers choose their own error type:
 //!
 //! ```rust,no_run
 //! use toxi::prelude::*;
@@ -120,36 +114,17 @@
 //! }
 //! ```
 //!
-//! `AnyResult` answers 500. To pick the status for an error Toxi has no
-//! variant for, use `Error::with_status(StatusCode::CONFLICT, err)`, which
-//! keeps the source error in the chain.
+//! `AnyResult` answers 500. Use `Error::with_status(StatusCode::CONFLICT, err)`
+//! to choose the status for any error.
 //!
-//! ## Modular by Design
+//! ## Learn more
 //!
-//! Each crate in the Toxi ecosystem can be used independently:
+//! The guides in the repository's `docs/guides/` cover getting started, the
+//! database, authentication, templates, realtime, background jobs and the
+//! CLI.
 //!
-//! ```toml
-//! # Minimal: just routing and HTTP
-//! [dependencies]
-//! toxi-core = "4"
-//!
-//! # Add database when needed
-//! [dependencies]
-//! toxi-core = "4"
-//! toxi-db = "4"
-//! ```
-//!
-//! ## Key Concepts
-//!
-//! - **Extractors**: Typed data pulled from requests (`Json<T>`, `Path<T>`, `State<T>`, etc.)
-//! - **Handlers**: Async functions whose parameters are extractors
-//! - **Middleware**: Tower-compatible layers (CORS, logging, compression, rate limiting)
-//! - **HTTP/2**: First-class support via ALPN or `Server::with_http_version`
-//!
-//! ## Learn More
-//!
-//! - [GitHub](https://github.com/meshackbahati/toxi)
-//! - [API Documentation](https://docs.rs/toxi)
+//! - [Repository](https://github.com/toxi-rs/toxi)
+//! - [API documentation](https://docs.rs/toxi)
 
 // ── Core re-exports ──────────────────────────────────────────────────
 

@@ -1,7 +1,7 @@
 # Authentication
 
-Proving who a caller is. Password hashing, JWTs, cookie sessions, OAuth2
-and TOTP codes, with the wiring that puts a user on the request.
+Check who a caller is: password hashing, JWTs, cookie sessions, OAuth2
+and two-factor codes, plus the layers that put the user on the request.
 
 Deciding what that user may do is [Authorization](authorization.md), and
 machine callers are [API keys](api-keys.md).
@@ -15,8 +15,7 @@ tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
 ```
 
-`toxi = "4"` is `database`, `auth`, `templates` and `utils`, so the
-default build has all of this page. Two parts are opt in:
+The default features cover this page except for two opt-in parts:
 
 ```toml
 # the OAuth2 client and provider
@@ -26,16 +25,14 @@ toxi = { version = "4", features = ["auth-oauth2"] }
 toxi = { version = "4", features = ["auth-redis"] }
 ```
 
-Auth also works without the ORM. `default-features = false` with
-`features = ["auth"]` gives JWT, sessions, OAuth2, Argon2 hashing and the
-TOTP maths, and compiles no database crate.
+Auth also works without the database: `default-features = false` with
+`features = ["auth"]` gives JWT, sessions, password hashing and TOTP.
 
 Everything lives under `toxi::auth`. `Role` and `Permission` are in the
 prelude.
 
-This is a set of parts, not a finished login system. There are no routes,
-no user table and no login page. You write the handlers and call these
-from them.
+These are building blocks, not a finished login system: you write the
+routes, the user table and the login page, and call these from them.
 
 ## Passwords
 
@@ -54,24 +51,20 @@ assert!(ok);
 # }
 ```
 
-`hash_password` returns a PHC string starting with `$argon2id$`. It
-carries the algorithm, parameters, salt and hash, so one text column
-holds it. `VARCHAR(255)` is enough.
+`hash_password` returns a string starting with `$argon2id$` that includes
+the salt and settings. Store it in one text column; `VARCHAR(255)` is
+enough.
 
-`verify_password` answers `Ok(false)` for a wrong password. An `Err` means
-the stored string is not a valid hash, which is a data problem rather than
-a failed login.
+`verify_password` returns `Ok(false)` for a wrong password. An `Err` means
+the stored string is not a valid hash.
 
-`PasswordHasher::hash` and `PasswordHasher::verify` are the same two
-functions as associated functions. Use whichever reads better.
+`PasswordHasher::hash` and `PasswordHasher::verify` do the same thing.
 
-### Keep both answers the same length
+### Unknown users
 
-A sign-in that returns early for an unknown address answers in
-microseconds where a real account takes tens of milliseconds, and that
-difference reads out your user list. `verify_password_or_dummy` hashes
-against a fixed dummy when there is no stored hash, so both paths cost the
-same:
+If a login returns early for an unknown email, an attacker can tell from
+the response time which emails have accounts. `verify_password_or_dummy`
+takes the same time whether or not there is a stored hash:
 
 ```rust,no_run
 # async fn demo() -> std::result::Result<(), Box<dyn std::error::Error>> {
@@ -86,14 +79,13 @@ assert!(!ok);
 # }
 ```
 
-Return one message for both cases, "invalid email or password", and the
-two branches become indistinguishable.
+Return the same message in both cases, such as "invalid email or
+password".
 
 ### Hashing blocks
 
-Both functions are synchronous and deliberately slow, so calling them
-straight from a handler holds a runtime worker for the whole computation.
-Under load, move them off:
+Hashing is slow on purpose and blocks the thread. Under load, run it with
+`spawn_blocking`:
 
 ```rust,no_run
 use toxi::auth::hash_password;
@@ -108,8 +100,8 @@ async fn register(password: String) -> Result<Response> {
 }
 ```
 
-Length, complexity and breach checks are yours, and so is a limit on login
-attempts. Put a rate limiter in front of the login route.
+Password rules and login attempt limits are up to you. Put a rate limiter
+in front of the login route.
 
 ## JWT
 
@@ -144,8 +136,7 @@ strings and answer `false` when the list is `None`.
 
 ### JwtManager
 
-Build one at start-up and share it. It derives its keys once, so a shared
-manager does no key setup per request.
+Build one at startup and share it.
 
 ```rust,no_run
 # async fn demo() -> std::result::Result<(), Box<dyn std::error::Error>> {
@@ -174,8 +165,7 @@ decodes into `Claims`, so a custom payload needs at least `sub`, `exp`,
 `iat` and `nbf`.
 
 `create_token(user_id, secret, expiry_secs)` and `verify_token(token,
-secret)` do the same in one call, building a manager each time. Good for
-tests and scripts.
+secret)` do the same in one call. They suit tests and scripts.
 
 ```rust,no_run
 # async fn demo() -> std::result::Result<(), Box<dyn std::error::Error>> {
@@ -190,25 +180,22 @@ let claims = verify_token(&token, "secret").map_err(|e| e.to_string())?;
 
 ### What verification checks
 
-The signature must match and the algorithm must be HS256. `exp` is
-required and must be in the future, with 60 seconds of leeway. There is no
-issuer or audience check, and `nbf` is not read. Every failure comes back
-as `AuthError::JwtError`, whose inner `jsonwebtoken` error kind tells
-expiry apart from a bad signature.
+The signature must match, the algorithm must be HS256, and `exp` must be
+in the future (with 60 seconds of leeway). Issuer, audience and `nbf` are
+not checked. Failures return `AuthError::JwtError`, whose inner error
+kind tells an expired token from a bad signature.
 
-HS256 signs and verifies with one secret, so anything that can check a
-token can also mint one. Read the secret from the environment and fail at
-start-up when it is missing. `toxi.toml` has `[security] jwt_secret` and
-`[security] jwt_expiry`, both read by your code rather than by the crate.
+The same secret signs and verifies, so keep it private. Read it from the
+environment and stop at startup if it is missing. `toxi.toml` has
+`[security] jwt_secret` and `[security] jwt_expiry` for your code to read.
 
-Nothing keeps a list of issued tokens, so a token is good until it
-expires. Keep lifetimes short, and use sessions when a login has to be
-cancellable from the server.
+A token stays valid until it expires and cannot be revoked. Keep
+lifetimes short, and use sessions when you need to end a login from the
+server.
 
 ## Protecting routes
 
-There is no per-route middleware argument. Middleware is a layer, and it
-goes on in one of two places.
+Middleware is a layer, and you can put it in two places.
 
 **Around the whole router**, for anything implementing `tower::Service`
 over Toxi's request and response types. `AuthLayer` is one of those:
@@ -242,19 +229,17 @@ async fn main() -> Result<()> {
 }
 ```
 
-`AuthLayer` reads `Authorization: Bearer <token>`, verifies it, and on
-success inserts `Claims` into the request extensions, plus an `i64` when
-`sub` parses as one. A missing header is a 401 with "Missing authorization
-header"; a bad, expired or wrongly signed token is a 401 with "Invalid
-token". It reads nothing else: not a cookie, not a query string.
+`AuthLayer` reads `Authorization: Bearer <token>`, verifies it, and puts
+`Claims` into the request extensions (plus an `i64` when `sub` is a
+number). A missing or invalid token gets 401. It does not read cookies or
+query strings.
 
-Every request through that service needs a token, including the `OPTIONS`
-preflight a browser sends without credentials. That makes it a fit for a
-pure API and a poor fit for an app with a login page.
+Every request through it needs a token, including browser `OPTIONS`
+preflights, so it suits a pure API better than an app with a login page.
 
-**On the routes of one router**, with `Router::layer`. That takes a
-`tower::Layer` whose service implements `Endpoint`, Toxi's own one-method
-handler trait, and it applies to routes registered after it:
+**On the routes of one router**, with `Router::layer`. It takes a
+`tower::Layer` whose service implements `Endpoint`, and applies to routes
+registered after it:
 
 ```rust,no_run
 use std::future::Future;
@@ -312,10 +297,9 @@ fn routes(jwt: Arc<JwtManager>) -> Router {
 }
 ```
 
-**Or in the handler**, which is the simplest thing when public and
-protected routes share a router. A small helper reads the token from
-wherever you accept it and the handler decides what to do without one. The
-cost is that a new route is public until you add the call.
+**Or in the handler**, which is simplest when public and protected routes
+share a router: call a small helper that checks the token. Remember that
+a new route is public until you add the call.
 
 ### Public and protected side by side
 
@@ -381,17 +365,15 @@ async fn main() -> Result<()> {
 }
 ```
 
-End the prefix with `/`. A prefix of `/api` also catches `/apiary`. The
-same shape can branch on `req.method()`, which is how you let `OPTIONS`
-preflights through to an unguarded router.
+End the prefix with `/`, since `/api` would also match `/apiary`. You can
+branch on `req.method()` the same way to let `OPTIONS` preflights through.
 
-CORS is a server setting rather than a layer: `Server::with_cors` takes a
-`CorsConfig` and puts the headers on every response, preflight included.
+CORS is set on the server with `Server::with_cors`.
 
 ## What lands on the request
 
-None of these pass a typed user around. They put plain values into the
-request extensions, and handlers read them back by type.
+The auth layers put plain values into the request extensions, and
+handlers read them back by type.
 
 | Set by | Value |
 |---|---|
@@ -415,18 +397,16 @@ async fn whoami(req: Request) -> Result<Response> {
 }
 ```
 
-A request holds one value per type. `SessionLayer` and the request id
-middleware both insert a `String`, so whichever runs later wins. Read the
-session through `Arc<Session>` instead.
+Extensions hold one value per type, and the request id middleware also
+inserts a `String`, so read the session through `Arc<Session>` rather
+than `String`.
 
-The role guards in [Authorization](authorization.md) read the `i64`, which
-means they need numeric user ids. With UUID user ids, `Claims` still
-arrives and the `i64` does not.
+The role guards in [Authorization](authorization.md) read the `i64`, so
+they need numeric user ids.
 
 ## A login handler
 
-Putting the pieces together: look the account up, verify in constant time,
-mint a token.
+Look up the account, check the password, and issue a token:
 
 ```rust,no_run
 use std::sync::Arc;
@@ -480,15 +460,14 @@ async fn login(mut req: Request) -> Result<Response> {
 }
 ```
 
-`AuthError` maps to `toxi::Error` by hand, as above, or through a `From`
-impl on an error type of your own. See
-[Getting started](getting-started.md) for the three shapes a handler may
-return.
+Convert `AuthError` to `toxi::Error` by hand, as above, or with a `From`
+impl on your own error type.
 
 ## Sessions
 
-A session keeps the state on the server and gives the browser a random id
-in a cookie. Pick it over a JWT when a login has to end on demand.
+A session keeps state on the server and gives the browser a random id in
+a cookie. Use sessions instead of JWTs when you need to end a login on
+demand.
 
 | Type | Role |
 |---|---|
@@ -519,16 +498,14 @@ manager.delete(&id).await.map_err(|e| e.to_string())?;
 # }
 ```
 
-`Session::id` is a random UUID v4 and `user_id` is a `String`, so UUID and
-numeric ids both fit. `renew(ttl)` moves `expires_at` on your copy, so
-save it with `manager.update(session)` afterwards. Stores key sessions by
-the SHA-256 of the id, so a dump of the store yields nothing replayable.
-`SessionManager` keeps its store private: build the `Arc<dyn SessionStore>`
-yourself when the layer and your handlers both need it.
+`Session::id` is a random UUID and `user_id` is a `String`, so numeric and
+UUID user ids both work. `renew(ttl)` extends your copy; save it with
+`manager.update(session)`. Stores only keep a hash of the session id.
+Create the `Arc<dyn SessionStore>` yourself so the layer and your
+handlers can share it.
 
-An expired session is refused and dropped on read.
-`store.cleanup_expired()` sweeps the rest and answers how many went; the
-in-memory store also sweeps itself once it is holding enough entries.
+Expired sessions are refused. `store.cleanup_expired()` removes old ones
+and returns how many; the in-memory store also cleans up on its own.
 
 ### Redis
 
@@ -544,16 +521,13 @@ let store: Arc<dyn SessionStore> =
 # }
 ```
 
-Needs `features = ["auth-redis"]`. Keys carry the hash and the session as
-JSON, with a Redis expiry matching the session's. The constructor only
-parses the URL, so a connection problem shows up on the first call. Redis
-expires the keys itself, so `cleanup_expired` there is a no-op.
+Needs `features = ["auth-redis"]`. Sessions expire in Redis on their own.
+The constructor does not connect, so connection errors show up on the
+first call.
 
-`RedisSessionStore::with_legacy_lookup(url, prefix)` also reads sessions
-written by Toxi 3.x under the raw id, rewriting each under its hash as it
-goes. It is for the window after an upgrade: while it is on, the old keys
-are still usable credentials, so switch back to `new` once the pre-upgrade
-sessions have expired.
+Upgrading from Toxi 3.x? `RedisSessionStore::with_legacy_lookup(url,
+prefix)` also accepts sessions created by 3.x. Switch back to `new` once
+those sessions have expired.
 
 ### The layer
 
@@ -579,13 +553,13 @@ async fn main() -> Result<()> {
 ```
 
 `SessionLayer::new(store, cookie_secure, cookie_http_only, ttl_secs)`
-spells the settings out; `with_defaults` is secure, HttpOnly and an hour.
-The cookie is named `toxi_session`. On each request the layer looks it up,
-and when a live session comes back it puts `Arc<Session>` and the user id
-on the request and re-sends the cookie with a fresh `Max-Age`.
+sets each option; `with_defaults` is Secure, HttpOnly and one hour. The
+cookie is named `toxi_session`. When it finds a live session, the layer
+puts `Arc<Session>` and the user id on the request and refreshes the
+cookie.
 
-The layer never creates or deletes sessions. Your handlers do, and the
-login response sets the first cookie itself:
+The layer does not create or delete sessions. Your login and logout
+handlers do that and set the cookie:
 
 ```rust,no_run
 use std::sync::Arc;
@@ -631,18 +605,18 @@ async fn logout(mut req: Request) -> Result<Response> {
 }
 ```
 
-Make a new `Session` at login rather than reusing an id from before the
-user signed in. The cookie's `Max-Age` slides on every request while the
-stored `expires_at` stays put, so call `renew` and `update` when you want
-a sliding session. The layer sets `Set-Cookie` with `insert`, which
-replaces any other cookie on the response, so set your cookies in one
-place. `SameSite=Lax` leaves top-level GET navigations alone, so keep
-state changes off GET routes and add a CSRF check for cookie logins.
+- Create a new `Session` at login; do not reuse one from before sign-in.
+- The stored `expires_at` does not move on its own. Call `renew` and
+  `update` for a sliding session.
+- The layer replaces any other `Set-Cookie` header on the response, so
+  set your cookies in one place.
+- Keep state changes off GET routes and add CSRF protection for cookie
+  logins.
 
 ## OAuth2
 
-Behind `features = ["auth-oauth2"]`. Sign the user in somewhere else, then
-mint your own token or session.
+Needs `features = ["auth-oauth2"]`. Let the user sign in with another
+provider, then issue your own token or session.
 
 ```rust,no_run
 # async fn demo() -> std::result::Result<(), Box<dyn std::error::Error>> {
@@ -674,11 +648,11 @@ let profile = client
 # }
 ```
 
-`ProviderConfig::google()`, `github()` and `microsoft()` carry the three
-endpoints and default scopes; `OAuth2Config` takes them by hand for
-anyone else. `exchange_code_with_state` compares the returned state with
-the one you stored, in constant time, and refuses a mismatch, which is the
-check that stops a forged callback. `refresh_token` trades a refresh token for a new set.
+`ProviderConfig::google()`, `github()` and `microsoft()` come ready; build
+an `OAuth2Config` by hand for other providers. `exchange_code_with_state`
+checks that the returned state matches the one you stored, which protects
+against forged callbacks. `refresh_token` exchanges a refresh token for
+new tokens.
 
 ## Two-factor codes
 
@@ -690,19 +664,14 @@ use toxi::auth::security::two_factor;
 let secret = two_factor::generate_secret();
 ```
 
-`generate_secret` returns 20 random bytes, Base64 encoded. Hand it to the
-user's authenticator app during setup, and store it through a
-`TotpCipher`, which seals it with AES-256-GCM under a 32 byte key your
-application holds. A TOTP secret cannot be hashed, because verifying a
-code means generating it.
+Give the secret to the user's authenticator app during setup. Store it
+encrypted with a `TotpCipher` (AES-256-GCM under a 32 byte key you keep).
 
-Codes are SHA-1, six digits, a 30 second step, with one step of tolerance
-either side, checked against the server clock. A server whose time has
-drifted rejects valid codes.
+Codes are six digits with a 30 second step, and one step either side is
+accepted. Keep the server clock accurate.
 
-Verify with a `TotpGuard`. The
-guard caps attempts per user per window and consumes the step a code
-belongs to, so a code cannot be used twice:
+Check codes with a `TotpGuard`. It limits attempts per user and refuses a
+code that was already used:
 
 ```rust,no_run
 use std::sync::Arc;
@@ -743,18 +712,16 @@ async fn second_factor(mut req: Request) -> Result<Response> {
 ```
 
 `TotpGuard::new()` allows five attempts per user per minute;
-`with_limit(max_attempts, window_secs)` sets your own. Its state is per
-process, so several processes each keep their own count.
+`with_limit(max_attempts, window_secs)` sets your own. Counts are kept
+per process.
 
-`two_factor::verify_code(secret, code)` is the bare check, with no replay
-protection and no throttling. Use the guard for anything a user logs in
-with.
+`two_factor::verify_code(secret, code)` checks a code with no attempt
+limit or reuse check. Use the guard for logins.
 
 `two_factor::enable(db, user_id, secret, cipher)`, `disable(db, user_id)`
 and `get_secret(db, user_id, cipher)` read and write `two_factor_secret`
-and `two_factor_enabled` on your `users` table. They need the `database`
-feature. The column holds the sealed secret, 76 characters for one from
-`generate_secret`, so give it a `VARCHAR(96)`.
+and `two_factor_enabled` on your `users` table (needs `database`). Make
+`two_factor_secret` a `VARCHAR(96)`.
 
 ## Email verification and password reset
 
@@ -783,15 +750,13 @@ async fn flows(db: &DbPool) -> AnyResult<Response> {
 ```
 
 Email verification uses `verification_token` and `email_verified` columns
-on `users`. Reset tokens live in a `password_reset_tokens` table with
-`user_id`, `token`, `expires_at` and `created_at`, and last an hour. Both
-columns hold the SHA-256 of the token and both lookups match on that
-digest, so the string `create_token` returns is the only usable copy: mail
-it, because it cannot be read back out. Spend a token with `consume_token`
-as soon as the password changes, and run `cleanup_expired` on a timer.
+on `users`. Reset tokens are stored in a `password_reset_tokens` table
+with `user_id`, `token`, `expires_at` and `created_at`, and last an hour.
+Only a hash of each token is stored, so the string `create_token` returns
+is the only copy: send it in the email. Call `consume_token` as soon as
+the password changes, and run `cleanup_expired` regularly.
 
-Write the migrations for these columns and tables yourself. The crate runs
-the queries, it does not create the schema.
+Create these columns and tables in your own migrations.
 
 ## Tables
 
@@ -802,9 +767,7 @@ the queries, it does not create the schema.
 | Roles and permissions | `roles`, `permissions`, `role_permissions`, `user_roles`, see [Authorization](authorization.md) |
 | API keys | `api_keys`, see [API keys](api-keys.md) |
 
-Ids and timestamps are `i64`, timestamps in Unix seconds. Queries use `?`
-placeholders through `toxi::db::query`, which [Database](database.md)
-translates per backend.
+Ids and timestamps are `i64`; timestamps are Unix seconds.
 
 ## Next
 

@@ -1,8 +1,8 @@
 # Authorization
 
-Deciding what a signed-in user may do. Roles and permissions in four
-tables, guards that refuse a request, and the wiring that puts a guard in
-front of a group of routes.
+Decide what a signed-in user may do: roles and permissions stored in four
+tables, guards that refuse a request, and a way to put a guard in front of
+a group of routes.
 
 Proving who the user is comes first: see
 [Authentication](authentication.md).
@@ -23,8 +23,7 @@ the tables below when a role has to mean more than one thing.
 
 ## Tables
 
-Write these yourself. The columns are the ones the queries use, in SQLite
-syntax.
+Create these tables in a migration (SQLite syntax shown):
 
 ```sql
 CREATE TABLE roles (
@@ -58,13 +57,9 @@ CREATE TABLE user_roles (
 );
 ```
 
-Keep the primary keys on the link tables. `assign_role` reads before it
-inserts, so two concurrent calls can both pass that read, and the key is
-what stops the duplicate row.
-
-Ids are `i64` and timestamps are `i64` Unix seconds, because that is what
-`Role` and `Permission` read them as. Seed the rows with a migration or a
-seeder; see [Database](database.md).
+Keep the primary keys on the link tables; they prevent duplicate rows.
+Ids are `i64` and timestamps are `i64` Unix seconds. Seed the rows with a
+migration or a seeder; see [Database](database.md).
 
 ## Role and Permission
 
@@ -97,7 +92,8 @@ async fn demo(db: &DbPool, role: &Role) -> AnyResult<()> {
 
 ## AuthorizationService
 
-The query layer. One SQL statement per call, no caching.
+Query a user's roles and permissions directly. Each call runs one query;
+nothing is cached.
 
 ```rust,no_run
 use std::sync::Arc;
@@ -130,8 +126,8 @@ async fn demo(db: Arc<dyn Database>) -> AnyResult<()> {
 All of them are `toxi::db::Result`. Use these when you hold the user id
 yourself, for an admin screen that lists or edits a user's roles.
 
-Whoever can call `assign_role` can grant themselves anything, so guard
-that code at least as tightly as what it unlocks.
+Guard any code that calls `assign_role` at least as tightly as what the
+roles unlock.
 
 ## RequireRole and RequirePermission
 
@@ -162,13 +158,12 @@ async fn admin_stats(mut req: Request) -> Result<Response> {
 }
 ```
 
-`require` answers `Ok(())` when the user holds it and an `Error::Forbidden`
-when they do not, so `guard.require(&req).await?;` on its own is the whole
-check. That one line is usually what you want.
+`require` returns `Ok(())` when the user has the role or permission and
+`Error::Forbidden` when not, so `guard.require(&req).await?;` is the whole
+check.
 
-`check` answers the question instead of acting on it. It returns
-`Granted`, which carries `#[must_use]`, so a result you drop is a warning
-rather than a check that silently passes:
+`check` returns the answer instead, as a `Granted` value. The compiler
+warns if you ignore it:
 
 ```rust,no_run
 use std::sync::Arc;
@@ -185,14 +180,11 @@ async fn dashboard(mut req: Request) -> Result<Response> {
 }
 ```
 
-`granted()` gives the `bool`, and `Granted` also converts into one with
-`.into()`. Reach for `check` when both answers are valid outcomes, like
-the branch above, and for `require` everywhere else.
+`granted()` gives the `bool` (or use `.into()`). Use `check` when both
+answers lead somewhere, as above, and `require` otherwise.
 
-A missing user id on the request is `Error::Unauthorized("User not
-authenticated")`, and a failed query is
-`Error::InternalServerError("Database error")`. Both refuse the request,
-so the guards fail closed.
+If there is no user id on the request the guard returns 401, and if the
+query fails it returns 500. Either way the request is refused.
 
 ### The user id
 
@@ -207,9 +199,8 @@ With UUID user ids nothing inserts an `i64`, so call the
 
 ## Guarding a group of routes
 
-Routes do not take middleware one at a time. Put the guard on a router
-with `Router::layer`, which takes a `tower::Layer` whose service
-implements `Endpoint`:
+Put the guard on a router with `Router::layer`, which takes a
+`tower::Layer` whose service implements `Endpoint`:
 
 ```rust,no_run
 use std::future::Future;
@@ -286,10 +277,9 @@ async fn nav(req: Request) -> Result<Response> {
 }
 ```
 
-That costs nothing and is only as fresh as the token. A user demoted at
-noon still carries `admin` in a token minted at 11:00 until it expires.
-Use the claim for what the page shows and the database for anything that
-changes data.
+This needs no query, but it is only as fresh as the token: a user who
+loses a role keeps it in their token until the token expires. Use claims
+for what the page shows and the database for anything that changes data.
 
 ## Per-object checks
 
@@ -316,14 +306,10 @@ async fn may_edit(
 
 ## Notes
 
-A permission is a string compared exactly. Spell `"users.create"` one way
-in the seed data and another in the code and access is refused with no
-error anywhere. Keep the names in one constant list.
-
-Fail closed: treat a `false` and an error the same way, as no.
-
-A key or a token carries the full authority of its user. Pair the guards
-with a rate limiter keyed by user id for anything expensive.
+- Permission names are compared exactly. Keep them in one list of
+  constants so the seed data and the code agree.
+- Treat `false` and an error the same way: as no.
+- Rate limit expensive routes by user id as well.
 
 ## Next
 

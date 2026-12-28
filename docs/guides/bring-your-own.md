@@ -1,16 +1,10 @@
 # Bring your own everything
 
-Toxi ships batteries. It does not weld them in. Nothing in the request
-path, the extractors, the middleware, the router or the error type knows
-what `toxi-db` is, so the data layer is yours to pick: sqlx, diesel,
-sea-orm, rbatis, welds, ormlite, a REST client, a text file, or something
-that does not exist yet.
+Toxi's ORM is optional. The router, extractors, middleware and error type
+do not depend on `toxi-db`, so you can use any data layer: sqlx, diesel,
+sea-orm, rbatis, an HTTP API, or your own code.
 
-This is a supported path, not a workaround. Every example below is
-compiled by `cargo test --doc`, apart from the diesel and sea-orm ones,
-which say so where they sit.
-
-## Four ways to take less
+## Choosing what to include
 
 ```toml
 # 1. The whole thing. Routing, ORM, auth, templates, helpers.
@@ -31,7 +25,7 @@ no models directory, no migrations directory, no `[database]` section.
 
 ## What a handler returns
 
-Three shapes. Pick per handler, mix them in one router.
+There are three options, and you can mix them in one router.
 
 ### It cannot fail
 
@@ -45,8 +39,7 @@ async fn health() -> Response {
 
 ### It has its own error type
 
-Write one `From` impl and the handler never mentions a framework type
-again. The impl is where you decide what status each case answers with.
+Write one `From` impl to decide the status for each case.
 
 ```rust,no_run
 use toxi::prelude::*;
@@ -91,10 +84,10 @@ async fn show(
 }
 ```
 
-### It talks to something Toxi has never heard of
+### It uses another library's errors
 
-`AnyResult<Response>` takes any error at all, so `?` works with no `From`
-impl anywhere.
+With `AnyResult<Response>`, `?` works on any error type without a `From`
+impl.
 
 ```rust,no_run
 use toxi::prelude::*;
@@ -114,9 +107,9 @@ async fn show(State(pool): State<SqlitePool>) -> AnyResult<Response> {
 }
 ```
 
-`AnyResult` answers 500. A Toxi `Error` put through it keeps its own
-status, so `Err(Error::NotFound(..))?` inside one of these is still a 404.
-For a foreign error that should not be a 500:
+`AnyResult` answers 500. A Toxi `Error` keeps its own status, so
+`Err(Error::NotFound(..))?` is still a 404. To give another error a
+different status:
 
 ```rust,no_run
 use toxi::prelude::*;
@@ -126,7 +119,7 @@ fn conflict(err: sqlx::Error) -> Error {
 }
 ```
 
-which picks the status and keeps the original error in the source chain.
+The original error is kept as the source.
 
 ## Holding a pool
 
@@ -161,9 +154,8 @@ goes in an `Arc<Mutex<_>>` like anywhere else.
 
 ## diesel
 
-Not compiled by this crate's doctests: `diesel` is the crate the section
-is teaching, and pulling it in as a dev-dependency here would add a C
-build to a page that is only showing you the shape.
+This example is `ignore` because diesel is not a dependency of this
+crate.
 
 ```rust,ignore
 use std::sync::{Arc, Mutex};
@@ -199,8 +191,8 @@ async fn show(State(conn): State<Conn>, Path(id): Path<i64>) -> AnyResult<Respon
 
 ## sea-orm
 
-Not compiled by this crate's doctests, for the same reason as the diesel
-section above: `sea_orm` is the crate being taught, not one Toxi uses.
+This example is `ignore` because sea-orm is not a dependency of this
+crate.
 
 ```rust,ignore
 use sea_orm::entity::prelude::*;
@@ -265,14 +257,14 @@ own `Cargo.toml` even though `toxi::db::sqlx` re-exports the types.
 Without `database`:
 
 - `toxi::db` and the `Model` derive
-- toxi-auth's `AuthorizationService`, `RequireRole`, `RequirePermission`,
-  `ApiKey`, `ApiKeyMiddleware`, the token stores in `security`, and
-  `Role::permissions` / `Role::has_permission`. They read a toxi-db
-  database and there is nothing to read
+- toxi-auth's database-backed parts: `AuthorizationService`,
+  `RequireRole`, `RequirePermission`, `ApiKey`, `ApiKeyMiddleware`, the
+  token stores in `security`, and `Role::permissions` /
+  `Role::has_permission`
 - `RateLimiter::with_db`
-- `toxi migrate`, `toxi seed` and `toxi make model`, which all talk to a
-  toxi-db database
+- `toxi migrate`, `toxi seed` and `toxi make model`, unless you point
+  them at your own tool (see the CLI docs)
 
-Everything else is untouched: the router, every extractor, the error
+Everything else still works: the router, every extractor, the error
 type, sessions, JWT, OAuth2, password hashing, templates, the queue,
 cache, realtime, storage, mail and the CLI's `dev`, `serve` and `build`.

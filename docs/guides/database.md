@@ -1,10 +1,9 @@
 # Database
 
-`toxi-db` is a thin layer over `sqlx`. It gives you a pool, a `Model`
-derive for everyday CRUD, a typed query builder, relation loaders,
-savepoint transactions and file based migrations. The SQL you write by
-hand stays yours: one portable dialect runs on SQLite, PostgreSQL and
-MySQL.
+`toxi-db` is a thin layer over `sqlx`. It gives you a connection pool, a
+`Model` derive for everyday CRUD, a query builder, relation loaders,
+transactions with savepoints, and SQL file migrations. SQL you write by
+hand runs on SQLite, PostgreSQL and MySQL.
 
 ## Install
 
@@ -19,10 +18,8 @@ sqlx = { version = "0.8", default-features = false }
 serde = { version = "1", features = ["derive"] }
 ```
 
-Add `sqlx` to your own `Cargo.toml` even though `toxi::db::sqlx`
-re-exports the types. A model derives `sqlx::FromRow` alongside `Model`,
-and sqlx's derive writes `::sqlx::` paths, which only resolve if the
-crate is a direct dependency of yours.
+Add `sqlx` to your own `Cargo.toml` too. Models derive `sqlx::FromRow`,
+and that derive needs `sqlx` as a direct dependency.
 
 To take the database and leave the rest:
 
@@ -31,9 +28,8 @@ To take the database and leave the rest:
 toxi = { version = "4", default-features = false, features = ["database"] }
 ```
 
-`sqlx::query!`, `query_as!` and `migrate!` reached through
-`toxi::db::sqlx` are behind `sqlx-full`. Compile time SQL checking is the
-heaviest part of sqlx to build, so it is opt in:
+`sqlx::query!`, `query_as!` and `migrate!` through `toxi::db::sqlx` need
+the `sqlx-full` feature:
 
 ```toml
 toxi = { version = "4", features = ["sqlx-full"] }
@@ -62,12 +58,11 @@ The backend comes from the scheme.
 | MySQL | `mysql://` | `mysql://user:pass@localhost:3306/app` |
 | SQLite | `sqlite://`, `sqlite:` | `sqlite://./data.db`, `sqlite::memory:` |
 
-For a SQLite file URL the pool creates the parent directories and the
-file. `sqlite::memory:` forces the pool down to one connection, since
-each extra connection would be its own empty database.
+For a SQLite file URL the pool creates the file and its parent
+directories. `sqlite::memory:` uses a single connection.
 
-`DbPool` is cheap to clone and every clone shares the same pools.
-Connect once at start-up and put the handle in your state.
+`DbPool` is cheap to clone, and clones share the same connections.
+Connect once at startup and put the pool in your state.
 
 ### Pool options
 
@@ -99,8 +94,7 @@ let db = DbPool::connect_with_options("sqlite::memory:", options).await?;
 | `connect_retries` | 0 | Extra attempts after a failed first connect |
 | `connect_retry_delay` | 1 s | Pause between attempts |
 
-Retries are worth setting when the app starts before the database
-container does.
+Set retries when your app may start before the database is ready.
 
 ### Reading the URL
 
@@ -144,19 +138,18 @@ pub struct User {
 }
 ```
 
-The derive requires named fields and an `id` field. Keep `id` an `i64`
-or a `String`, and keep `created_at`, `updated_at` and `deleted_at` as
-`i64` or `Option<i64>`: the generated code binds through sqlx's `Any`
-driver, which carries booleans, integers, floats, strings and bytes.
+The struct needs named fields and an `id` field. Use `i64` or `String`
+for `id`, and `i64` or `Option<i64>` for `created_at`, `updated_at` and
+`deleted_at`. Field types are limited to booleans, integers, floats,
+strings and bytes.
 
 Without `table` the name is the lower-cased struct name plus an `s`, so
 `User` becomes `users` and `Category` becomes `categorys`. Set `table`
 when the plural is irregular. `table_name = "..."` is the same key under
 another spelling; use one of the two, not both.
 
-The derive also writes a `columns` module next to the struct, one
-upper-case constant per field, and the module name is fixed. Keep one
-derived model per module.
+The derive also generates a `columns` module with one constant per field.
+Because the module is always called `columns`, keep one model per module.
 
 ```rust,no_run
 # async fn demo() -> toxi::AnyResult<()> {
@@ -195,10 +188,9 @@ let found = user::User::query()
 | `unique(table = "t", column = "c")` | any bindable | Another row holds the value |
 
 `table` and `column` in `unique` default to the model's table and the
-field name. A rule name the derive does not know is ignored, so check
-the spelling. `save` runs the rules and turns a failure into
-`sqlx::Error::Protocol`; `save_checked` reports it as
-`OrmError::Validation`.
+field name. Unknown rule names are ignored, so check the spelling. `save`
+runs the rules and reports a failure as `sqlx::Error::Protocol`;
+`save_checked` reports it as `OrmError::Validation`.
 
 A custom rule is an async method on the struct:
 
@@ -296,9 +288,6 @@ Worth knowing:
 - `save` picks insert or update from `is_persisted()`, which is
   `id > 0` for an `i64` id and a non-empty string for a `String` id.
 - `find`, `all` and `find_many` leave soft-deleted rows out.
-- The generated statements use `?` placeholders. They are translated for
-  the backend when they run, which is what makes one derive work on all
-  three databases.
 
 ### Timestamps and soft deletes
 
@@ -306,15 +295,12 @@ A `created_at` field is set on insert and an `updated_at` field on both
 insert and update, from `chrono::Utc::now().timestamp()` for `i64`
 columns. Declare those columns `INTEGER` in SQLite.
 
-A `deleted_at: Option<i64>` field turns soft deletes on. `delete` then
-writes the timestamp instead of removing the row, `restore` clears it
-and also sets the field back to `None` on your struct, and every
-`ModelQuery` adds `deleted_at IS NULL` unless you ask for
-`with_deleted()`.
+A `deleted_at: Option<i64>` field turns on soft deletes. `delete` then
+sets the timestamp instead of removing the row, `restore` clears it, and
+every `ModelQuery` skips deleted rows unless you call `with_deleted()`.
 
-`Model::restore` is generated by the derive. A hand-written `Model`
-impl writes its own, because the trait cannot reach your `id` field; the
-default body returns an error saying so.
+If you implement `Model` by hand instead of deriving it, write your own
+`restore`.
 
 ### Hooks
 
@@ -325,9 +311,8 @@ hang off the `Model` trait and default to doing nothing. `create` calls
 and `update` follows the same order. `delete` calls the delete pair, soft
 deletes included; `force_delete` calls neither.
 
-The derive writes the whole `impl Model for T` block, so hooks belong to
-a hand-written impl. For per-model checks next to a derive, use a
-`custom` validation rule.
+Hooks need a hand-written `impl Model`. With the derive, use a `custom`
+validation rule for per-model checks.
 
 ## Queries
 
@@ -379,10 +364,8 @@ Values are anything that converts into `QueryValue`: `i64`, `i32`,
 `chrono::DateTime<Utc>` (as Unix seconds) and `serde_json::Value` (as
 its JSON text).
 
-Column names go through an identifier check: letters, digits and
-underscore, non-empty. A rejected name does not panic. The query
-remembers it and the `fetch_*` call returns
-`OrmError::InvalidIdentifier`.
+Column names may contain only letters, digits and underscores. Any other
+name makes the `fetch_*` call return `OrmError::InvalidIdentifier`.
 
 `filter_in` with an empty list emits `1 = 0`, so the query matches
 nothing on every backend.
@@ -419,8 +402,8 @@ let total_pages = (total as f64 / 20.0).ceil() as usize;
 # }
 ```
 
-`fetch_paginated` runs two statements: the count ignores ordering and
-paging, and both respect your filters and soft deletes.
+`fetch_paginated` runs two queries, one for the page and one for the
+total count. Both use your filters.
 
 ### Pagination
 
@@ -434,11 +417,8 @@ let b = Pagination::from_page(3, 20)?; // page 3 of 20, so offset 40
 # }
 ```
 
-Pages count from 1. `new` rejects a `limit` of 0, and `from_page`
-rejects a `page` or `per_page` of 0. `from_page` clamps `per_page` to
-`Pagination::MAX_PER_PAGE`, which is 1000, so a request for 5000 rows a
-page gets 1000. A page number large enough to overflow the offset is an
-`OrmError::InvalidPagination` rather than a wrapped number.
+Pages count from 1. A `limit`, `page` or `per_page` of 0 is an error.
+`from_page` caps `per_page` at `Pagination::MAX_PER_PAGE` (1000).
 
 ### OR groups
 
@@ -478,9 +458,7 @@ let staff = User::query().where_group(group).fetch_all(&db).await?;
 # }
 ```
 
-Inside the closure only the filter methods count; ordering and limits
-set there are dropped. `where_group` checks the columns of the group it
-is handed, the same check the filter methods make.
+Only filter methods have an effect inside the closure.
 
 ### The string builder
 
@@ -507,14 +485,11 @@ let rows = db.query(&sql).await?;
 # }
 ```
 
-`build()` returns `Result<String, OrmError>`. The table, the select
-list and the columns given to `where_eq` and `order_by` have to be plain
-identifiers; anything else comes back as
-`OrmError::InvalidIdentifier`, because an identifier cannot be escaped
-and dropping the clause would quietly widen the query. Values are
-escaped for the dialect, which `dialect(DatabaseType::MySql)` sets when
-the string is going to MySQL. For anything that takes user input, reach
-for `ModelQuery`, which binds.
+`build()` returns `Result<String, OrmError>`. Table and column names must
+be plain identifiers, or you get `OrmError::InvalidIdentifier`. Values are
+escaped for the dialect; call `dialect(DatabaseType::MySql)` when the
+string is for MySQL. For anything built from user input, use
+`ModelQuery`, which binds values instead.
 
 ## Relations
 
@@ -567,14 +542,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 | `HasOne<Parent, Child>` | `HasOne::new(parent_id, "fk")` | `Result<Option<Child>>` |
 | `BelongsTo<Child, Parent>` | `BelongsTo::new(fk_value)` | `Result<Option<Parent>>` |
 
-The foreign key name goes through the identifier check, and a rejected
-one comes back as `sqlx::Error::Protocol`.
+An invalid foreign key name returns `sqlx::Error::Protocol`.
 
 ### Eager loading
 
-One `get` per parent is the N+1 problem. `eager_load` fetches the
-children of many parents in one `IN (...)` query and keys them by
-parent id.
+Calling `get` once per parent runs one query per parent. `eager_load`
+fetches the children of many parents in one query, keyed by parent id.
 
 ```rust,no_run
 use toxi::db::{sqlx, Database, DbPool, HasMany, Model};
@@ -613,12 +586,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-Every id in the list gets a key, with an empty `Vec` where there are no
-children. An empty id list returns an empty map without touching the
-database. A very large list runs into the backend's parameter limit, so
-split it into chunks. The loaders run a plain
-`SELECT * FROM child WHERE fk = ?`, so filter out soft-deleted children
-yourself or go through `Child::query()`, which hides them.
+Every id gets a key, with an empty `Vec` if it has no children. Split
+very large id lists into chunks to stay under the database's parameter
+limit. The loaders include soft-deleted children; use `Child::query()` if
+you need them hidden.
 
 ### Relation attributes
 
@@ -705,9 +676,8 @@ db.with_transaction(|tx| {
 # }
 ```
 
-Keep the `let tx = tx.clone();` line. Without it the future borrows the
-closure argument and the compiler asks for a longer lifetime. Clones are
-cheap and share the same underlying transaction.
+Keep the `let tx = tx.clone();` line; the closure will not compile
+without it. Clones share the same transaction.
 
 To drive it by hand:
 
@@ -726,15 +696,12 @@ tx.commit().await?; // or tx.rollback().await?
 # }
 ```
 
-`commit` and `rollback` take `self`. Drop the handle without either and
-sqlx rolls back. After one of them, other clones answer
-`sqlx::Error::PoolClosed`.
+Dropping the handle without `commit` or `rollback` rolls back.
 
-`DbTransaction` implements `Database`, so a function written against
-`&impl Database` runs inside or outside a transaction unchanged. A
-transaction holds one pool connection for as long as it is open, which
-matters on `sqlite::memory:` where the pool has exactly one: run every
-query of that unit of work through `tx`.
+`DbTransaction` implements `Database`, so a function taking
+`&impl Database` works inside or outside a transaction. A transaction
+holds one connection while open, so run all of its queries through `tx`
+(this matters most on `sqlite::memory:`, which has only one connection).
 
 ### Savepoints
 
@@ -760,26 +727,23 @@ tx.commit().await?;
 # }
 ```
 
-Savepoint names are ASCII letters, digits and underscore, non-empty;
-anything else is a `sqlx::Error::Configuration`.
+Savepoint names may contain ASCII letters, digits and underscores.
 `rollback_to_savepoint` keeps the savepoint so you can roll back to it
-again, and `release_savepoint` drops it.
+again; `release_savepoint` removes it.
 
 `tx.begin_transaction()` on a concrete `DbTransaction` makes a savepoint
 with a generated name and hands back a `SavepointTransaction`, which has
 `commit(self)`, `rollback(&self)` and `name()`. Call one of the two
 before it goes out of scope.
 
-MySQL commits DDL immediately, so a rollback will not undo a
-`CREATE TABLE`. Schema changes belong in migrations.
+MySQL commits schema changes immediately, so a rollback will not undo a
+`CREATE TABLE`. Put schema changes in migrations.
 
 ## Raw SQL
 
-Every operation goes through the `Database` trait, which `DbPool` and
-`DbTransaction` both implement. Write the portable dialect, SQLite
-spelling with `?` placeholders, and hand it to `toxi::db::query`. The
-statement is rewritten for the backend when it runs, so `?` becomes
-`$1`, `$2` on PostgreSQL.
+`DbPool` and `DbTransaction` both implement the `Database` trait. Write
+SQL with `?` placeholders and pass it to `toxi::db::query`; placeholders
+are converted for each database (to `$1`, `$2` on PostgreSQL).
 
 ```rust,no_run
 # async fn demo() -> toxi::AnyResult<()> {
@@ -828,10 +792,9 @@ let one = db
 The `&str` methods send the string as written, so never build one out of
 request data with `format!`. The `_sql` methods bind.
 
-`AnyRow` carries booleans, integers, floats, strings and bytes. There is
-no `Any` encoding for dates, UUIDs or JSON, so store those as text or
-integers and parse them on the way out. MySQL hands back `TEXT` columns
-as bytes, which is worth a helper:
+`AnyRow` holds booleans, integers, floats, strings and bytes. Store
+dates, UUIDs and JSON as text or integers. MySQL returns `TEXT` columns as
+bytes, so a helper like this helps:
 
 ```rust,no_run
 use toxi::db::sqlx;
@@ -849,10 +812,9 @@ fn text(row: &sqlx::any::AnyRow, col: &str) -> String {
 
 ### Typed rows on PostgreSQL
 
-`DbPool` keeps a concrete pool alongside the generic one, which is how
-you reach PostgreSQL-only types such as `JSONB` and arrays. The three
-helpers below decode straight into a `FromRow` struct and answer
-`sqlx::Error::Configuration` on another backend.
+To use PostgreSQL types such as `JSONB` and arrays, these helpers decode
+straight into a `FromRow` struct. On other databases they return
+`sqlx::Error::Configuration`.
 
 ```rust,no_run
 # async fn demo() -> toxi::AnyResult<()> {
@@ -885,8 +847,8 @@ for the matching backend.
 
 ### Caching results
 
-`QueryCache` is an in-process cache of bytes with a TTL and
-least-recently-used eviction. Nothing calls it for you.
+`QueryCache` is an in-memory cache with a time to live and
+least-recently-used eviction. You decide what to put in it.
 
 ```rust,no_run
 # async fn demo() -> toxi::AnyResult<()> {
@@ -910,10 +872,8 @@ let posts: Vec<String> = match cache.get(&key).await {
 # }
 ```
 
-`get`, `insert`, `remove`, `clear`, `invalidate_prefix`, `len` and
-`is_empty` are all async. The cache lives in one process, so call
-`remove` or `invalidate_prefix` after a write. For a cache shared across
-instances, use `toxi-cache`.
+All its methods are async. Call `remove` or `invalidate_prefix` after a
+write. For a cache shared between instances, use `toxi-cache`.
 
 ## Migrations
 
@@ -951,13 +911,10 @@ Everything before `-- migrate:down`, minus the `-- migrate:up` marker,
 is the up SQL, and everything after is the down SQL. A file with no
 markers is up-only, and reverting one reports that there is no down SQL.
 
-Every command reads `DATABASE_URL` first and `[database] url` in
-`toxi.toml` second, and stops rather than guessing SQLite when neither
-is set. They read `migrations/` relative to the working directory, so
-run them from the project root. `migrate run` records each version after
-its SQL succeeds and does not wrap a migration in a transaction: if the
-third statement of five fails, the first two stay applied and the
-version is not recorded.
+The commands read `DATABASE_URL`, then `[database] url` in `toxi.toml`,
+and stop if neither is set. Run them from the project root. A migration is
+not wrapped in a transaction: if a statement fails partway, the earlier
+statements stay applied and the migration is not recorded.
 
 The same logic is a library:
 
@@ -992,17 +949,13 @@ The methods without `_checked` return `Box<dyn Error>` or `io::Error`.
 The `_checked` ones return `OrmError` for apply and rollback and
 `MigrationError` for file and lookup work.
 
-`apply_pending_migrations_checked` splits the up SQL on `;`, so keep
-semicolons out of string literals, triggers and procedure bodies, or run
-those files through `toxi migrate`, which splits with quotes and
-comments in mind.
+`apply_pending_migrations_checked` splits SQL on every `;`. For files with
+semicolons inside strings, triggers or procedures, use `toxi migrate`
+instead, which handles them.
 
-The first run creates `_migrations` with a `version` column and an
-`applied_at` in Unix seconds. `DbInspector::list_tables` and the model
-diff skip it.
+Applied versions are recorded in a `_migrations` table.
 
-Migrations that have to serve more than one backend run into a short
-list of differences:
+If one migration has to run on more than one database:
 
 - MySQL rejects `CREATE INDEX IF NOT EXISTS`. Use a plain
   `CREATE INDEX`; a migration runs once.
@@ -1053,9 +1006,8 @@ app.router_mut().get("/users/:id", show_user);
 # }
 ```
 
-`AnyResult<Response>` is the easy shape here: `?` works on `sqlx::Error`
-and `OrmError` with no `From` impl anywhere, and the answer is a 500. A
-Toxi `Error` sent through it keeps its own status, so
+`AnyResult<Response>` lets you use `?` on `sqlx::Error` and `OrmError`
+directly; those become a 500. A Toxi `Error` keeps its own status, so
 `Err(Error::NotFound(..))?` is still a 404.
 
 For statuses chosen per case, give the handler its own error type and
@@ -1088,9 +1040,8 @@ async fn show_user() -> std::result::Result<Response, AppError> {
 ```
 
 `Result<Response, E>` works for any `E: Into<toxi::Error>`. A handler
-that cannot fail returns `Response` on its own, and a closure handler
-returns the response rather than a bare `Ok(..)`, which has no return
-type to infer from:
+that cannot fail can return `Response` directly. Closure handlers should
+return the response rather than a bare `Ok(..)`:
 
 ```rust,no_run
 use toxi::prelude::*;
@@ -1100,9 +1051,8 @@ fn routes(router: &mut Router) {
 }
 ```
 
-The database-backed rate limiter comes with the same feature: with
-`database` on the facade, `toxi::middleware::RateLimiter::with_db` is
-there.
+The `database` feature also enables the database-backed rate limiter,
+`toxi::middleware::RateLimiter::with_db`.
 
 ## Errors
 
@@ -1117,7 +1067,7 @@ there.
 | `Validation(String)` | A `validate` rule failed inside `save_checked` |
 | `NotFound { model, id }` | `find_or_fail` matched no row |
 | `InvalidIdentifier { kind, value }` | A table or column name failed the check |
-| `InvalidPagination(&'static str)` | A zero limit or page, an empty select list, or an offset that overflows |
+| `InvalidPagination(&'static str)` | A zero limit or page, or an empty select list |
 
 Migrations carry their own `MigrationError` with `Io`, `Database` and
 `InvalidFilename { filename }`.

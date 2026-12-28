@@ -1,8 +1,8 @@
 # API keys
 
-Long random strings you hand to another server or a developer so it can
-call your API without a password. Toxi generates them, stores only a
-hash, and looks one up per request.
+API keys let another server or a developer call your API without a
+password. Toxi generates them, stores only a hash, and checks the key on
+each request.
 
 For human logins see [Authentication](authentication.md), and for what a
 caller may do once identified see [Authorization](authorization.md).
@@ -20,8 +20,7 @@ Keys live in a table, so this page needs the `database` feature, which
 
 ## Table
 
-Write the migration yourself. These are the columns the queries use, in
-SQLite syntax.
+Create this table in a migration (SQLite syntax shown):
 
 ```sql
 CREATE TABLE api_keys (
@@ -36,8 +35,7 @@ CREATE TABLE api_keys (
 );
 ```
 
-`user_id` and every timestamp are `i64`, timestamps in Unix seconds. A key
-belongs to an integer user id.
+`user_id` and the timestamps are `i64`; timestamps are Unix seconds.
 
 ## Issuing a key
 
@@ -60,12 +58,10 @@ async fn issue(db: &DbPool) -> AnyResult<()> {
 }
 ```
 
-The `String` is the only moment the full key exists. What the table gets
-is its SHA-256. A key is `ox_` followed by 43 URL-safe base64 characters,
-32 random bytes in all.
-
-Show it once, on the screen that created it, and tell the user to copy it.
-There is no way to read it back, which is the point.
+The returned `String` is the full key. Only its SHA-256 hash is stored, so
+show the key once, on the screen that created it, and tell the user to
+copy it. It cannot be read back later. A key looks like `ox_` followed by
+43 URL-safe base64 characters.
 
 ## The ApiKey API
 
@@ -98,17 +94,12 @@ async fn lifecycle(db: &DbPool) -> AnyResult<()> {
 }
 ```
 
-`verify_key` also refreshes `last_used_at`, at most once every five
-minutes per key, so a busy key costs one read per request rather than a
-read and a write. Treat that timestamp as approximate.
-
-A plain SHA-256 is right here. The key is 256 random bits, so there is
-nothing to brute force, and an unsalted hash is what lets a lookup find
-the row. Passwords are the opposite case and use Argon2.
+`verify_key` also updates `last_used_at`, at most once every five minutes
+per key, so treat that timestamp as approximate.
 
 ## Authenticating a request
 
-`ApiKeyMiddleware` pulls the key off the request, verifies it, and puts
+`ApiKeyMiddleware` reads the key from the request, verifies it, and puts
 the owner's `i64` user id into the request extensions.
 
 ```rust,no_run
@@ -163,10 +154,8 @@ curl -H "Authorization: Bearer ox_..." http://localhost:3000/api/orders
 curl -H "X-API-Key: ox_..."            http://localhost:3000/api/orders
 ```
 
-`Bearer` is checked first, so on a route that also takes JWTs the two
-cannot be told apart by header alone. Ask for keys on `X-API-Key` when a
-route accepts both, or branch on the `ox_` prefix before deciding which
-check to run.
+If a route accepts both JWTs and API keys, ask clients to send keys in
+`X-API-Key`, or check for the `ox_` prefix to decide which to verify.
 
 `allow_query_param()` also accepts `?api_key=<key>`:
 
@@ -181,10 +170,8 @@ fn keys(db: Arc<dyn Database>) -> ApiKeyMiddleware {
 }
 ```
 
-A key in a URL is written to your access logs, to proxy and CDN logs, to
-browser history and to the `Referer` header sent to third parties, and
-RFC 6750 deprecates it. Turn it on only for a client that cannot set a
-header, and treat every key that arrives that way as already disclosed.
+A key in a URL ends up in access logs, proxy logs and browser history.
+Use this only for clients that cannot set a header.
 
 ## Guarding a group of routes
 
@@ -315,25 +302,19 @@ async fn revoke_key(mut req: Request) -> Result<Response> {
 }
 ```
 
-`revoke` matches on the key id and the user id together, so a caller
-cannot delete someone else's key by guessing an id. A revoked key stops
-working on the next request, because every request looks the row up.
+`revoke` matches the key id and the user id together, so a user cannot
+delete someone else's key. A revoked key stops working on the next
+request.
 
 ## Handling keys well
 
-Set `expires_at` when you issue a key, even far out. A key with an end
-date gets rotated; one without never does.
-
-Never log the plain key, and never mail it. Show it once and let the user
-copy it.
-
-Give each integration its own key, named after it. Then one leak is one
-revocation rather than a rotation across every system you run.
-
-A key carries the full authority of its user, and carries it to every
-route that accepts keys. Narrow that with
-[Authorization](authorization.md), keyed by the user id the gate leaves on
-the request, and put a rate limiter on the same id.
+- Set `expires_at` when you issue a key, even if it is far in the future.
+- Never log or email the plain key.
+- Give each integration its own named key, so a leak means revoking one
+  key.
+- A key can do anything its user can. Limit it with
+  [Authorization](authorization.md) using the user id on the request, and
+  rate limit by the same id.
 
 ## Next
 

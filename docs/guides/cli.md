@@ -1,39 +1,27 @@
-# CLI Tool Guide
+# The toxi CLI
 
-The CLI package is `toxi-cli`. The installed binary is `toxi`.
-
-## Installation
+Install it with Cargo. The command is called `toxi`.
 
 ```bash
 cargo install toxi-cli
 ```
 
-## Project Creation
+## Create a project
 
 ```bash
-toxi new myapp
-toxi new myapp --type api
-toxi new myapp --template web
+toxi new myapp                      # asks which type
+toxi new myapp --type api           # REST API with models and migrations
+toxi new myapp --type fullstack     # API plus templates and public/
+toxi new myapp --type microservice  # health checks, graceful shutdown, Dockerfile, Kubernetes
+toxi new myapp --type serverless    # AWS Lambda function that also runs locally
+toxi new myapp --type bare          # one main.rs, no ORM
 ```
 
-Generated projects include:
+An `api` or `fullstack` project includes `toxi.toml`, `migrations/`,
+`seeds/` and folders under `src/` for controllers, models, routes,
+middleware, services, validators, jobs, policies and events.
 
-- `toxi.toml`
-- `migrations/`
-- `seeds/`
-- `src/controllers/`
-- `src/events/`
-- `src/jobs/`
-- `src/middleware/`
-- `src/models/`
-- `src/policies/`
-- `src/routes/`
-- `src/services/`
-- `src/validators/`
-
-## Generators
-
-Use `generate` for new workflows. `make` remains as a hidden compatibility alias.
+## Generate code
 
 ```bash
 toxi generate model User
@@ -54,14 +42,12 @@ toxi generate seeder users_seed
 
 ```bash
 toxi migrate create create_users_table
-toxi migrate
-toxi migrate run
+toxi migrate              # run pending migrations
 toxi migrate status
-toxi migrate revert
-toxi migrate:rollback
+toxi migrate revert       # undo the last one
 ```
 
-Migration files use the SQL sections the runtime understands:
+A migration file has an up and a down section:
 
 ```sql
 -- migrate:up
@@ -74,36 +60,25 @@ CREATE TABLE users (
 DROP TABLE users;
 ```
 
-## Seeders
+## Seeds
 
 ```bash
 toxi seed create users_seed
 toxi seed
-toxi seed run
-toxi db:seed
 ```
 
-## Queue Commands
-
-Canonical commands:
+## Background jobs
 
 ```bash
 toxi queue work --workers 4
 toxi queue list
-toxi queue dlq
+toxi queue dlq      # failed jobs
 toxi queue clear
 ```
 
-Compatibility aliases:
+These use the queue configured under `[queue]` in `toxi.toml`.
 
-```bash
-toxi queue:work --workers 4
-toxi queue:list
-toxi queue:dlq
-toxi queue:clear
-```
-
-## Development
+## Development server
 
 ```bash
 toxi dev
@@ -114,32 +89,25 @@ toxi dev --ignore dist
 toxi dev --no-hot-reload
 ```
 
-The CLI forwards host, port, and environment overrides through:
+`toxi dev` rebuilds and restarts when files change. It passes the host,
+port and environment to your app as `SERVER_HOST`, `SERVER_PORT` and
+`TOXI_ENV`.
 
-- `SERVER_HOST`
-- `SERVER_PORT`
-- `TOXI_ENV`
-
-## Build And Serve
+## Build and serve
 
 ```bash
-toxi build
 toxi build --release
-toxi build --profile release
 toxi build --target x86_64-unknown-linux-musl
 toxi build --features "database,queue"
-toxi build --verbose
 
-toxi serve
 toxi serve --addr 0.0.0.0:8080
 toxi serve --env production
 ```
 
-## Diagnostics
+## Check your setup
 
 ```bash
 toxi doctor
 toxi --help
 toxi --version
-toxi version
 ```

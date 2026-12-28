@@ -55,27 +55,23 @@ async fn main() -> Result<()> {
 Authenticate before you upgrade. Once the handshake is through there is
 no HTTP response left to send, so a rejection has to be a close frame.
 
-`socket.recv()` returns `None` when the connection ends. `socket.send()`
-queues a frame and the next `recv` writes it, so a client that pipelines
-gets one write per batch instead of one per message. Call
-`socket.flush()` if you need a frame out before the next read, and
-`socket.close()` to send a close frame.
+`socket.recv()` returns `None` when the connection ends. Until the first
+`recv`, `socket.send()` writes right away. After that, sends are queued
+and written when the next `recv` waits for input. Call `socket.flush()`
+to write immediately, and `socket.close()` to send a close frame.
 
-`on_upgrade` is the lower-level door: it hands you the raw
-`hyper::upgrade::Upgraded` and the request extensions, and you bring your
-own framing. Use it when you are speaking a protocol other than
-WebSocket over the upgrade.
+`on_upgrade` gives you the raw upgraded connection instead, for speaking a
+protocol other than WebSocket.
 
 ## Keeping track of connections
 
-`WebSocketManager` is a registry. It holds one `WebSocketConnection` per
-socket and a `RoomManager`, and it is how one request reaches a socket
-opened by another.
+`WebSocketManager` keeps track of open connections and rooms, so code
+handling one request can send to sockets opened by others.
 
-A connection is a channel, not a socket. `WebSocketConnection::new`
-returns the connection and a `Subscription`. Your writer task drains the
-subscription and writes to the real socket; `send`, `broadcast` and
-`send_to_user` only put messages into those channels.
+`WebSocketConnection::new` returns a connection and a `Subscription`.
+Messages sent to the connection (by `send`, `broadcast` or
+`send_to_user`) arrive on the subscription, and your socket task writes
+them to the client.
 
 ```rust,no_run
 use std::sync::Arc;
@@ -134,23 +130,15 @@ async fn chat(ws: WebSocketUpgrade, State(state): State<AppState>) -> Response {
 }
 ```
 
-Always call `remove_connection`. The manager holds an `Arc` to every
-connection it was given, so an entry that is never removed keeps
-`connection_count` climbing and keeps `broadcast` writing into a channel
-nobody reads.
+Always call `remove_connection` when the socket closes. Otherwise the
+connection stays registered and keeps receiving broadcasts.
 
-Each connection buffers `DEFAULT_CHANNEL_CAPACITY` messages, which is
-100, or whatever `WebSocketConnection::with_capacity` was given. The
-buffer is bounded on purpose: an unbounded one turns one slow client into
-the server's memory problem.
-
-A reader that falls further behind than that loses the oldest messages,
-and `Subscription::recv` says so with `Received::Lagged { count }` before
-handing over the next message it still has. Lag is a variant rather than
-an error because the connection is fine and messages keep arriving. Do
-something with it: resend a snapshot, or tell the client to reload.
-`Subscription::missed()` is the running total, and `next_message()` is
-the shorthand for the cases where losing messages is acceptable.
+Each connection buffers 100 messages (`DEFAULT_CHANNEL_CAPACITY`; change
+it with `WebSocketConnection::with_capacity`). A client that falls further
+behind loses the oldest messages, and `Subscription::recv` returns
+`Received::Lagged { count }` so you can react, for example by sending a
+fresh snapshot. `Subscription::missed()` is the running total.
+`next_message()` skips the lag notice when losing messages is fine.
 
 ### The manager's methods
 
@@ -163,9 +151,8 @@ the shorthand for the cases where losing messages is acceptable.
 | `send_to_user(&str, Message)` | Send to every connection with that `user_id` |
 | `room_manager()` | `Arc<RoomManager>` |
 
-`broadcast` snapshots the connection list, releases the lock, then
-sends, and returns `WebSocketError::PartialSend { failed }` if some
-channels were closed. `send_to_user` returns
+`broadcast` returns `WebSocketError::PartialSend { failed }` if some
+connections were closed. `send_to_user` returns
 `WebSocketError::UserNotConnected` when nothing matches.
 
 `WebSocketManager` is not `Clone`. Put it in an `Arc` and hand that to
@@ -194,16 +181,15 @@ async fn room_demo(manager: Arc<WebSocketManager>, conn_id: String) -> toxi::rea
 }
 ```
 
-`join_room` creates the room if it is not there yet. `broadcast_to_room`
-takes the manager as its last argument, because the room only knows
-connection ids and the manager is what turns an id into a channel. A
-room that nobody has joined gives `WebSocketError::RoomNotFound`.
+`join_room` creates the room if needed. `broadcast_to_room` takes the
+manager as its last argument. A room nobody has joined gives
+`WebSocketError::RoomNotFound`.
 
 ### Messages
 
-`toxi::realtime::Message` is the registry's message type, and it is not
-the same as the frame type `toxi::ws::Message`. Payloads sit behind an
-`Arc`, so fanning one out to a thousand connections clones pointers.
+`toxi::realtime::Message` is the registry's message type. It is different
+from the socket frame type `toxi::ws::Message`. Sending one message to
+many connections does not copy the payload.
 
 ```rust,no_run
 # async fn demo() -> toxi::AnyResult<()> {
@@ -224,9 +210,9 @@ goes the other way and parses text that happens to be JSON into
 
 ## Server-Sent Events
 
-SSE is one-way and runs over plain HTTP, so there is no upgrade and no
-extra feature flag beyond `realtime`. An `SseEvent` formats itself into
-the wire format and you write those strings into a streaming body.
+SSE sends events one way, from server to browser, over plain HTTP.
+`SseEvent` formats an event, and `Response::event_stream` sends a stream
+of them.
 
 ```rust,no_run
 use toxi::prelude::*;
@@ -245,54 +231,35 @@ fn format_one() -> std::result::Result<(), serde_json::Error> {
 }
 ```
 
-`SseEvent::new(data)` carries the data line, `event` names the event type
-the browser listens for, `id` sets `Last-Event-ID`, and `retry` tells the
-browser how long to wait before reconnecting. `SseEvent::json` serializes
-anything `Serialize` and fails only if serialization does.
+`SseEvent::new(data)` sets the data, `event` names the event type the
+browser listens for, `id` sets the event id, and `retry` tells the browser
+how long to wait before reconnecting. `SseEvent::json` serializes any
+`Serialize` value.
 
-There is no SSE response helper, so build the response yourself.
-`Response::new` takes any `http::Response<Body>`, and `Body::new` wraps
-a streaming body. This needs `bytes`, `http`, `http-body`,
-`http-body-util`, `hyper` and `tokio-stream` in your own `Cargo.toml`.
+To send events, write them into a `Body::channel` and return
+`Response::event_stream`. It sets the SSE headers, including one that
+stops nginx from buffering the stream.
 
 ```rust,no_run
-use bytes::Bytes;
-use http_body::Frame;
-use http_body_util::StreamBody;
-use tokio_stream::wrappers::ReceiverStream;
 use toxi::prelude::*;
 use toxi::realtime::SseEvent;
-use toxi::types::Body;
 
 async fn events() -> Result<Response> {
-    let (tx, rx) = tokio::sync::mpsc::channel::<
-        std::result::Result<Frame<Bytes>, hyper::Error>,
-    >(16);
+    let (tx, body) = Body::channel();
 
     tokio::spawn(async move {
         for n in 0..5u32 {
             let event = SseEvent::new(format!("tick {n}")).event("tick").id(n.to_string());
-            let frame = Frame::data(Bytes::from(event.to_sse_string()));
-            if tx.send(Ok(frame)).await.is_err() {
+            if tx.send(event.to_sse_string()).await.is_err() {
                 break; // the client went away
             }
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         }
     });
 
-    let body = Body::new(StreamBody::new(ReceiverStream::new(rx)));
-    let res = http::Response::builder()
-        .header("content-type", "text/event-stream")
-        .header("cache-control", "no-cache")
-        .body(body)
-        .map_err(Error::internal)?;
-
-    Ok(Response::new(res))
+    Ok(Response::event_stream(body))
 }
 ```
-
-Check how your reverse proxy treats a long-lived response, and turn off
-response buffering for the route.
 
 The browser side is `EventSource`:
 
@@ -302,14 +269,13 @@ es.addEventListener('tick', (e) => console.log(e.data));
 es.onerror = () => es.close();
 ```
 
-`SseConfig` and `SseStream` hold the keep-alive interval and retry
-defaults for a stream you drive yourself.
+`SseConfig` and `SseStream` hold keep-alive and retry settings if you
+drive a stream yourself.
 
 ## Pub/sub
 
-`PubSub` is an in-process broadcast bus keyed by channel name. It is the
-piece that lets the rest of an application publish without knowing
-whether anyone is listening over a WebSocket, over SSE, or at all.
+`PubSub` is an in-process message bus with named channels. Any part of
+your app can publish, and WebSocket or SSE handlers can subscribe.
 
 ```rust,no_run
 use toxi::realtime::{Event, PubSub};
@@ -330,17 +296,15 @@ async fn demo() -> toxi::realtime::Result<()> {
 }
 ```
 
-`subscribe` creates the channel if it does not exist. `publish` returns
-the number of subscribers that received the event, which is `Ok(0)` when
-there are none: a broadcast channel delivers to whoever is listening at
-the time and queues nothing for a later arrival. A subscriber that falls
-behind the channel capacity gets `RealtimeError::Lagged(n)`.
+`subscribe` creates the channel if needed. `publish` returns how many
+subscribers got the event (`Ok(0)` if none). Events are not stored for
+later subscribers. A subscriber that falls behind gets
+`RealtimeError::Lagged(n)`.
 
 An `Event` carries a type, a channel, a JSON payload and a timestamp.
 `Event::message`, `Event::notification` and `Event::update` are the three
 shorthands; `Event::new(EventType::Custom(..), channel, data)` covers the
 rest, and `to_json` serializes one for the wire.
 
-Everything here is one process. A subscriber on server A does not see a
-publish on server B, and neither does `send_to_user`. Put Redis or
-another broker in front if you run more than one.
+All of this works within one process. If you run several servers, use
+Redis or another broker to pass messages between them.

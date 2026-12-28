@@ -14,7 +14,7 @@ toxi = "4"
 tokio = { version = "1", features = ["full"] }
 ```
 
-Spelled out, or alongside a trimmed feature list:
+With default features off:
 
 ```toml
 toxi = { version = "4", default-features = false, features = ["templates"] }
@@ -22,9 +22,9 @@ toxi = { version = "4", default-features = false, features = ["templates"] }
 
 ## Quick start
 
-`TemplateContext` is a handle to a template directory. It compiles every
-template on the first render and keeps them. Cloning is cheap, so it lives in
-the router state and every handler shares it.
+`TemplateContext` points at a template directory. It loads every template on
+the first render and keeps them. It is cheap to clone, so put it in your
+router state.
 
 ```rust,no_run
 use toxi::prelude::*;

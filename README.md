@@ -1,14 +1,30 @@
 # toxi
 
-A web framework for Rust. Routing, an ORM over hand-written SQL that runs on
-SQLite, PostgreSQL and MySQL, auth, templates, WebSockets, jobs, cache,
-storage and mail, in one crate. Each piece is also its own crate if you want
-less.
+A web framework for Rust. One crate gives you routing, an ORM for SQLite,
+PostgreSQL and MySQL, authentication, templates, WebSockets, background
+jobs, caching, file storage and email. Turn off what you do not need, or
+use any piece on its own as a separate crate.
+
+## Install
 
 ```toml
 [dependencies]
 toxi = "4"
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
 ```
+
+The default features are `database`, `auth`, `templates` and `utils`. Add
+`features = ["full"]` for everything. See [Features](#features).
+
+The `toxi` command line tool scaffolds projects, runs migrations and more:
+
+```text
+cargo install toxi-cli
+toxi new my-app
+```
+
+## Quick start
 
 ```rust,no_run
 use toxi::prelude::*;
@@ -25,27 +41,29 @@ async fn main() -> Result<()> {
 }
 ```
 
-## Bring your own everything
+`Config::load()` reads `toxi.toml` and environment variables. Values in
+`toxi.toml` can refer to environment variables as `$NAME`, `${NAME}` or
+`${NAME:-default}`.
 
-Batteries included, batteries removable. Nothing in the request path, the
-extractors, the middleware, the router or the error type knows what
-`toxi-db` is, so any data layer works: sqlx, diesel, sea-orm, rbatis, a
-REST client, your own code, something that does not exist yet.
+## Use your own data layer
+
+Toxi's ORM is optional. The router, extractors, middleware and error type
+work with any database library: sqlx, diesel, sea-orm, an HTTP API, or your
+own code.
 
 ```toml
-# HTTP, routing and extractors. No ORM, no auth, no templates.
+# HTTP, routing and extractors only.
 toxi = { version = "4", default-features = false }
 
-# Auth without the ORM: JWT, sessions, OAuth2, password hashing.
+# Add auth (JWT, sessions, password hashing) without the ORM.
 toxi = { version = "4", default-features = false, features = ["auth"] }
 
-# Or skip the facade and take the one crate.
+# Or use the core crate directly.
 toxi-core = "4"
 ```
 
-A handler returns the response when it cannot fail, its own error type
-when it can, or `AnyResult<Response>` when it wants `?` to work on an
-error Toxi has never heard of:
+A handler can return a plain `Response`, your own error type, or
+`AnyResult<Response>` to use `?` on any error:
 
 ```rust,no_run
 use toxi::prelude::*;
@@ -68,110 +86,88 @@ async fn show(State(pool): State<SqlitePool>) -> AnyResult<Response> {
 }
 ```
 
-`AnyResult` answers 500. `Error::with_status(StatusCode::CONFLICT, err)`
-picks the status for a foreign error and keeps it in the source chain.
-For a domain error type, `impl From<MyError> for toxi::Error` and return
-`Result<Response, MyError>` instead.
+`AnyResult` answers 500. Use `Error::with_status(StatusCode::CONFLICT, err)`
+to choose the status. For your own error type, implement
+`From<MyError> for toxi::Error` and return `Result<Response, MyError>`.
 
-`toxi new <name> --type bare` scaffolds exactly this project: one
-`main.rs`, no ORM, no migrations directory, no prescribed layout.
+`toxi new <name> --type bare` creates a project like this: one `main.rs`,
+no ORM and no migrations.
 
-## Read this before upgrading from 3.x
+## Common tasks
 
-`default` is lean in 4.0.0. It is `database`, `auth`, `templates` and
-`utils`, and nothing else. Queue, cache, realtime, mail, storage, graphql,
-plugin and security all left it, so `toxi = "4"` on its own will not compile
-3.x code that used them.
-
-One line puts the old surface back:
-
-```toml
-[dependencies]
-toxi = { version = "4", features = ["full"] }
-```
-
-Three more things moved behind features of their own, and `full` includes
-all of them:
-
-- OAuth2 is `auth-oauth2` and the Redis session store is `auth-redis`.
-  `auth` alone no longer brings either.
-- S3 is `storage-s3`. `storage` is local disk only.
-- tower-http is cut back to `cors`, so `middleware::tower_http::*` and
-  `prelude::CompressionLayer` need `tower-http-full`. `Compress` and
-  `CompressLayer`, the ones that actually wrap a Toxi handler, are not
-  affected and are the better choice anyway.
-- `sqlx::query!`, `query_as!` and `migrate!` through `toxi::db::sqlx` need
-  `sqlx-full`. Compile-time SQL checking is the most expensive part of sqlx
-  to build and the framework does not use it.
-
-Two signatures changed. `QueryBuilder::build()` returns a `Result`, because
-a rejected identifier used to disappear from the statement instead of
-failing. `RequireRole::check` and `RequirePermission::check` return
-`Granted` rather than `bool`, so the answer cannot be thrown away by a `?`.
-
-`grpc` on toxi-core is new and off by default. `http3` is deliberately not
-in `full`, because quinn and h3 dominate a cold build.
-
-The full list is in
-[BREAKING-4.0.0.md](https://github.com/toxi-rs/toxi/blob/main/BREAKING-4.0.0.md),
-and the sub-crate changelogs carry the security fixes behind this release.
-
-## What 4.0.0 adds
-
-- **Streaming responses.** `Response::stream`, `Response::event_stream`,
-  `Body::channel` and `Body::from_stream`. A server-sent events endpoint is
-  a channel, a spawn and one call. The channel is bounded, so a client that
-  stops reading stops the producer rather than letting the export queue up
-  in memory.
-- **An HTTP client**, behind `client`. Pooled, keep-alive, deadlines on by
-  default, and the same `Body` the server uses so a proxy passes one through
-  without a copy.
-- **gRPC**, behind `grpc`, as a server and a client: all four call shapes,
-  deadline propagation, health and server reflection, so `grpcurl` can list
-  and describe a service without a `.proto` file in hand.
-- **W3C traceparent.** Minted when a caller sent none, kept when they did,
-  and carried over both the HTTP and gRPC hops. No OpenTelemetry dependency.
-- **Multipart uploads**, behind `multipart`, streamed field by field, with
-  caps on field count, text size and file size.
-- **A configuration value may name an environment variable.** `$NAME`,
-  `${NAME}` or `${NAME:-default}` in `toxi.toml`, resolved when the file is
-  read, so a deployment configured through a dashboard keeps its secrets out
-  of the repository.
-- **A Lambda custom runtime**, behind `lambda`, so the same handlers serve a
-  function and a server.
+| Task | Guide |
+| --- | --- |
+| Build your first app | [Getting started](https://github.com/toxi-rs/toxi/blob/main/docs/guides/getting-started.md) |
+| Models, queries and migrations | [Database](https://github.com/toxi-rs/toxi/blob/main/docs/guides/database.md) |
+| Use sqlx, diesel or sea-orm instead | [Bring your own](https://github.com/toxi-rs/toxi/blob/main/docs/guides/bring-your-own.md) |
+| Log users in | [Authentication](https://github.com/toxi-rs/toxi/blob/main/docs/guides/authentication.md) |
+| Roles and permissions | [Authorization](https://github.com/toxi-rs/toxi/blob/main/docs/guides/authorization.md) |
+| API keys | [API keys](https://github.com/toxi-rs/toxi/blob/main/docs/guides/api-keys.md) |
+| Server-rendered pages | [Templating](https://github.com/toxi-rs/toxi/blob/main/docs/guides/templating.md) |
+| Serve static files | [Static files](https://github.com/toxi-rs/toxi/blob/main/docs/guides/static-files.md) |
+| A full app with forms and uploads | [Full-stack app](https://github.com/toxi-rs/toxi/blob/main/docs/guides/fullstack.md) |
+| WebSockets and server-sent events | [Realtime](https://github.com/toxi-rs/toxi/blob/main/docs/guides/realtime.md) |
+| Background jobs | [Background jobs](https://github.com/toxi-rs/toxi/blob/main/docs/guides/background-jobs.md) |
+| The `toxi` command | [CLI](https://github.com/toxi-rs/toxi/blob/main/docs/guides/cli.md) |
 
 ## Features
 
-| feature | gives you |
-|---|---|
-| `database` | toxi-db and the `Model` derive, and toxi-auth's roles, permissions and API keys. Default |
-| `auth` | toxi-auth: JWT, sessions, OAuth2, hashing. Default |
-| `auth-oauth2` | the OAuth2 client and provider |
-| `auth-redis` | `RedisSessionStore`, `SessionManager::new_redis` |
-| `templates` | toxi-template. Default |
-| `utils` | toxi-utils. Default |
-| `queue` | toxi-queue |
-| `cache` | toxi-cache |
-| `realtime` | toxi-realtime |
-| `mail` | toxi-mail |
-| `storage` | toxi-storage, local disk |
-| `storage-s3` | the S3 backend as well |
-| `graphql` | toxi-graphql |
-| `plugin` | toxi-plugin |
-| `openapi` | toxi-openapi |
-| `security` | toxi-security |
-| `ws` | WebSocket frames in toxi-core |
-| `multipart` | the `Multipart` extractor for file uploads |
-| `client` | `toxi::client`: outbound HTTP, pooled and keep-alive, deadlines on by default, retry and a circuit breaker when you ask |
-| `grpc` | gRPC in toxi-core, server and client. Unary, server streaming, client streaming and bidirectional, with `grpc-timeout` deadlines that survive an HTTP hop, `grpc.health.v1`, server reflection, and TLS on the client. Not in `full` |
-| `tower-http-full` | every tower-http layer, `CompressionLayer` |
-| `sqlx-full` | `query!`, `query_as!`, `migrate!` |
-| `http3` | HTTP/3 over QUIC. Not in `full` |
-| `lambda` | the AWS Lambda custom runtime, so the same handlers serve a function and a server |
-| `tls-ring` | rustls on ring. Builds anywhere with no C toolchain, and the default |
-| `tls-aws-lc` | rustls on aws-lc-rs. Quicker at AES-GCM, wants cmake and a C compiler, and is exclusive with `tls-ring` |
-| `full` | everything above except `http3` and `grpc` |
-| `minimal` | nothing. An empty marker, so pair it with `default-features = false` for the server, the router and config and no more |
+| Feature | Adds |
+| --- | --- |
+| `database` | ORM, migrations, `Model` derive, and database-backed roles, permissions and API keys. Default |
+| `auth` | JWT, sessions, password hashing, 2FA. Default |
+| `templates` | Server-side templates and static files. Default |
+| `utils` | String, date and validation helpers. Default |
+| `auth-oauth2` | OAuth2 client and provider |
+| `auth-redis` | Redis session store |
+| `queue` | Background jobs |
+| `cache` | In-memory and Redis cache |
+| `realtime` | WebSocket rooms, presence and SSE |
+| `mail` | Email over SMTP |
+| `storage` | File storage on local disk |
+| `storage-s3` | S3 storage |
+| `graphql` | GraphQL |
+| `openapi` | OpenAPI document generation |
+| `plugin` | Plugins |
+| `security` | Encryption, hashing, HMAC signing, secure tokens, HTML sanitizing |
+| `ws` | WebSocket messages |
+| `multipart` | File uploads |
+| `client` | Outbound HTTP client with retries and a circuit breaker |
+| `grpc` | gRPC server and client. Not in `full` |
+| `lambda` | AWS Lambda runtime |
+| `http3` | HTTP/3. Not in `full` |
+| `tower-http-full` | All tower-http layers, including `CompressionLayer` |
+| `sqlx-full` | sqlx's `query!`, `query_as!` and `migrate!` macros |
+| `tls-ring` | TLS with ring. Used unless you pick `tls-aws-lc` |
+| `tls-aws-lc` | TLS with aws-lc-rs (needs cmake and a C compiler) |
+| `full` | Everything above except `grpc`, `lambda`, `http3` and `tls-aws-lc` |
+
+## Upgrading from 3.x
+
+The default feature set is smaller in 4.0. If your 3.x code used queue,
+cache, realtime, mail, storage, graphql, plugin or security, either enable
+those features or use `full`:
+
+```toml
+toxi = { version = "4", features = ["full"] }
+```
+
+Some features are now separate:
+
+- OAuth2 is `auth-oauth2` and the Redis session store is `auth-redis`.
+- S3 is `storage-s3`; `storage` is local disk only.
+- `middleware::tower_http::*` and `prelude::CompressionLayer` need
+  `tower-http-full`. `Compress` and `CompressLayer` work without it.
+- `sqlx::query!`, `query_as!` and `migrate!` through `toxi::db::sqlx` need
+  `sqlx-full`.
+
+Two signatures changed: `QueryBuilder::build()` returns a `Result`, and
+`RequireRole::check` and `RequirePermission::check` return `Granted`
+instead of `bool`.
+
+See
+[BREAKING-4.0.0.md](https://github.com/toxi-rs/toxi/blob/main/BREAKING-4.0.0.md)
+for the full list.
 
 ## The crates
 
@@ -180,6 +176,6 @@ and the sub-crate changelogs carry the security fixes behind this release.
 `toxi-cache`, `toxi-storage`, `toxi-mail`, `toxi-openapi`, `toxi-graphql`,
 `toxi-plugin`, `toxi-security`, `toxi-testing`, `toxi-cli`.
 
-[Docs](https://rust-toxi.dev/docs/toxi) ·
+[API docs](https://rust-toxi.dev/docs/toxi) ·
 [Repo](https://github.com/toxi-rs/toxi) ·
 [Changelog](https://github.com/toxi-rs/toxi/blob/main/CHANGELOG.md)

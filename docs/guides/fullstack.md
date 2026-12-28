@@ -1,8 +1,8 @@
-# Fullstack
+# Full-stack app
 
-A server-rendered app, end to end: configuration, shared state, a model, routes,
-templates, static files, a form post and the server that runs it. The example
-is a notes app on SQLite, and every piece below belongs in one `src/main.rs`.
+Build a server-rendered notes app on SQLite: configuration, shared state, a
+model, routes, templates, static files and a form. Everything fits in one
+`src/main.rs`.
 
 ## The project
 
@@ -35,10 +35,9 @@ port = 3000
 url = "sqlite://./notes.db"
 ```
 
-`Config::load()` reads this file and copies each table key into the process
-environment unless one is already set, so `[database] url` is also available as
-`DATABASE_URL`. A deployment overrides any of it with real environment
-variables.
+`Config::load()` reads this file. `[database] url` is also available as
+`DATABASE_URL`, and real environment variables override anything in the
+file.
 
 ## The model
 
@@ -67,9 +66,9 @@ every write, and an `Option` `deleted_at` turns `delete` into a soft delete.
 
 ## State
 
-Everything handlers share goes in one struct. It is cloned per request, so hold
-cheap handles: `DbPool` and `TemplateContext` are both `Clone` and share their
-insides.
+Put everything handlers share in one struct. It is cloned for each request,
+so hold handles that are cheap to clone, like `DbPool` and
+`TemplateContext`.
 
 ```rust,no_run
 use toxi::prelude::*;
@@ -129,10 +128,10 @@ async fn index(State(state): State<AppState>) -> Result<Response> {
 }
 ```
 
-`Error::internal(e)` turns any error into a 500 and keeps the source in the
-chain. A handler can also declare its own error type, `Result<Response, MyError>`
-for any `MyError: Into<toxi::Error>`, or `AnyResult<Response>` to let `?` take
-anything at all.
+`Error::internal(e)` turns any error into a 500. A handler can also return
+its own error type (`Result<Response, MyError>` for any
+`MyError: Into<toxi::Error>`), or `AnyResult<Response>` to use `?` on any
+error.
 
 ## Writing: a form post
 
@@ -184,7 +183,7 @@ async fn create(State(state): State<AppState>, Form(form): Form<NewNote>) -> Res
 ```
 
 `id` and `created_at` are placeholders: the database assigns the id and the
-derive stamps the timestamp.
+timestamp is filled in on create.
 
 Extractors run left to right, and at most one of them may read the body, so
 `State` and `Cookies` come before `Form` or `Json`.
@@ -246,8 +245,8 @@ li { padding: 0.5rem 0; border-bottom: 1px solid #ddd; }
 ```
 
 `toxi::template::serve_static` serves the `public` folder, so `/css/style.css`
-comes from `public/css/style.css`. It goes on a catch-all route, registered
-last, because routes match in order. More in [Static files](static-files.md).
+comes from `public/css/style.css`. Put it on a catch-all route; your other
+routes still take priority. More in [Static files](static-files.md).
 
 ## Wiring it up
 
@@ -342,7 +341,7 @@ async fn main() -> Result<()> {
         Response::json_val(json!({ "status": "ok" }))
     });
 
-    // Last: a catch-all shadows every route after it.
+    // Other routes take priority over this catch-all.
     app.router_mut().get("/*", toxi::template::serve_static);
 
     app.run().await
@@ -350,17 +349,17 @@ async fn main() -> Result<()> {
 ```
 
 `Application::run` reads the host and port from the config and serves. A
-closure handler returns the response itself: with no declared return type, a
-bare `Ok(..)` leaves the error type unknown.
+closure handler with no return type should return the `Response` directly
+rather than `Ok(..)`.
 
-`CREATE TABLE IF NOT EXISTS` at startup keeps the example in one file. A real
-project uses migration files and `toxi migrate`, covered in
-[CLI](cli.md) and [Database](database.md).
+The example creates its table at startup to stay in one file. In a real
+project, use migration files and `toxi migrate`; see [CLI](cli.md) and
+[Database](database.md).
 
 ## Middleware
 
-Layers that wrap the whole router go through a `ServiceBuilder`, and the result
-is what `Server` runs. CORS is configured on the server rather than as a layer:
+Wrap the whole router with layers through a `ServiceBuilder` and run the
+result with `Server`. CORS is set on the server rather than as a layer:
 
 ```rust,no_run
 use toxi::prelude::*;
@@ -388,10 +387,9 @@ async fn main() -> Result<()> {
 }
 ```
 
-`Server::with_cors` puts the headers on every response, error responses and
-preflight included. Build the config with the `CorsConfig` builders rather
-than `permissive()` when you want specific origins, since the permissive
-default already holds `*`:
+`Server::with_cors` adds the headers to every response, including errors
+and preflight requests. To allow specific origins, build the config instead
+of using `permissive()`, which allows any origin:
 
 ```rust,no_run
 use toxi::prelude::*;
@@ -410,7 +408,7 @@ async fn main() -> Result<()> {
 }
 ```
 
-Per-route work, an API key check or a request tag, is a `tower::Layer` whose
+For per-route work such as an API key check, write a `tower::Layer` whose
 service implements `Endpoint`. `Router::layer` applies it to every route
 registered after it:
 
@@ -483,9 +481,8 @@ curl localhost:3000/api/health
 toxi = { version = "4", features = ["database", "auth", "templates", "multipart"] }
 ```
 
-`Multipart` is an extractor. Fields arrive one at a time and a field's
-bytes arrive in chunks, so nothing holds the whole upload in memory
-unless the handler asks for it.
+`Multipart` is an extractor. Fields arrive one at a time and stream in
+chunks, so uploads are not held in memory unless you ask.
 
 ```rust,no_run
 use toxi::multipart::Multipart;
@@ -526,16 +523,13 @@ The matching form posts to it directly:
 </form>
 ```
 
-`save_in` does not trust the name the client sent. It writes under
-`Field::safe_file_name`, which has no directory component, then checks
-the result is still inside the directory you named. `Field::file_name` is
-the raw client string, so treat it as display text and nothing else.
+`save_in` writes under `Field::safe_file_name`, which strips any directory
+parts from the client's file name. `Field::file_name` is exactly what the
+client sent, so only use it for display.
 
-Three bounds apply. `Server::with_body_limit` governs the whole request
-and is counted as the body streams, so it holds even for an upload that
-declares no length. On top of that, `Limits` bounds the number of fields
-(1000), the size of a collected text field (1 MiB) and the size of a file
-(32 MiB). Pass your own with `Multipart::from_body_with`:
+`Server::with_body_limit` caps the whole request. `Limits` also caps the
+number of fields (1000), the size of a text field (1 MiB) and the size of a
+file (32 MiB). Pass your own with `Multipart::from_body_with`:
 
 ```rust,no_run
 use toxi::multipart::{Limits, Multipart};
@@ -559,8 +553,8 @@ async fn upload(mut req: Request) -> Result<Response> {
 }
 ```
 
-`Field::chunk` is the way past the per-field bound, handing you the bytes
-as they arrive so you can forward them somewhere else.
+`Field::chunk` hands you the bytes as they arrive, with no per-field limit,
+so you can forward them somewhere else.
 
 ## Before it goes public
 

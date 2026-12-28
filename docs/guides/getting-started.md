@@ -1,7 +1,6 @@
 # Getting started
 
-A server, a handful of routes, and the three shapes a handler can take.
-Nothing here needs a database.
+Build a small server with a few routes. Nothing here needs a database.
 
 ## Install
 
@@ -19,10 +18,10 @@ tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
 ```
 
-`default-features = false` gives you HTTP, routing and extractors and
-nothing else. The default set adds `database`, `auth`, `templates` and
-`utils`; `features = ["full"]` adds every optional crate. There is a
-table of them at the bottom of this page.
+`default-features = false` gives you HTTP, routing and extractors only.
+The default features add `database`, `auth`, `templates` and `utils`, and
+`features = ["full"]` adds nearly everything. See the table at the bottom
+of this page.
 
 `toxi new my-app --type bare` writes this same starting point for you,
 with a `toxi.toml` and a test file. The CLI is `cargo install toxi-cli`,
@@ -62,7 +61,7 @@ falls back to `127.0.0.1:3000`. `Application` holds the config and a
 
 ## What a handler returns
 
-Three shapes, chosen per handler. They mix freely in one router.
+There are three options, and you can mix them in one router.
 
 A handler that cannot fail returns the response:
 
@@ -74,9 +73,8 @@ async fn health() -> Response {
 }
 ```
 
-A handler with its own error type returns it. One `From` impl decides
-what status each case answers with, and the handler never mentions a
-framework type:
+A handler with its own error type returns it. A `From` impl decides the
+status for each case:
 
 ```rust,no_run
 use toxi::prelude::*;
@@ -100,8 +98,7 @@ async fn widget() -> std::result::Result<Response, AppError> {
 }
 ```
 
-A handler that talks to a library Toxi has never heard of returns
-`AnyResult`, and `?` works on whatever that library hands back:
+A handler that returns `AnyResult` can use `?` on any error type:
 
 ```rust,no_run
 use toxi::prelude::*;
@@ -117,8 +114,8 @@ status, so `Err(Error::NotFound(..))?` is still a 404. To pick a status
 for a foreign error, use `Error::with_status(StatusCode::CONFLICT, err)`,
 which keeps the original in the source chain.
 
-`Result<Response>` is still there and is still the common case:
-`Result<T>` means `Result<T, toxi::Error>`.
+The most common form is `Result<Response>`, which means
+`Result<Response, toxi::Error>`.
 
 A closure handler needs its return type to be inferable. Return the
 response rather than a bare `Ok(..)`:
@@ -134,8 +131,8 @@ fn routes(router: &mut Router) {
 ## Extractors
 
 A handler takes up to twelve extractors, and they run left to right.
-`Json<T>`, `Form<T>` and `Body<T>` each read the request body, so use at
-most one of them per handler.
+`Json<T>`, `Form<T>` and `RawBody<T>` each read the request body, so use
+at most one of them per handler.
 
 ```rust,no_run
 use toxi::prelude::*;
@@ -198,9 +195,9 @@ async fn main() -> Result<()> {
 The prelude also exports `Request`, so a handler can take the raw
 request: `async fn h(req: Request) -> Result<Response>`.
 
-Each `:param` is captured as the exact text in the URL and parsed into
-the field type you asked for, so a `String` field takes any segment and
-an `i64` field rejects one that is not a number with a 400.
+Each `:param` is parsed into the field type you ask for. A `String` field
+takes any segment; an `i64` field answers 400 if the segment is not a
+number.
 
 The most specific route wins whatever order you registered them in, so
 `/users/new` beats `/users/:id`. A `HEAD` falls back to the `GET`
@@ -241,13 +238,13 @@ async fn main() -> Result<()> {
 }
 ```
 
-State is looked up by type at request time. Ask for a type nobody
-registered and you get a 500, not a compile error.
+State is looked up by type when the request runs. Asking for a type that
+was never registered gives a 500, not a compile error.
 
 ## Middleware
 
-`Application` is a convenience over `Server::new(router).listen(addr)`.
-When you want layers around the router, take the router out and wrap it.
+`Application` is a shortcut for `Server::new(router).listen(addr)`. To add
+layers around the router, take the router out and wrap it.
 
 ```rust,no_run
 use toxi::prelude::*;
@@ -273,11 +270,10 @@ async fn main() -> Result<()> {
 }
 ```
 
-A layer in a `ServiceBuilder` here speaks Toxi's own request and response
-types, so the ones that fit are `toxi-middleware`'s: `LoggerLayer`,
-`MetricsLayer`, `CacheLayer` and the rest. CORS goes on the server
-instead, as a `CorsConfig`: `Server::with_cors` adds the headers to every
-response, error responses included. `CorsConfig::permissive()`,
+Layers here work with Toxi's request and response types, so use the ones
+from `toxi-middleware`: `LoggerLayer`, `MetricsLayer`, `CacheLayer` and
+the rest. Set CORS on the server with `Server::with_cors`, which adds the
+headers to every response, errors included. `CorsConfig::permissive()`,
 `restrictive()` and the `allow_origin` / `allow_method` / `allow_header`
 builders cover the usual cases.
 
@@ -302,7 +298,7 @@ for in-flight requests, and returns `Ok(())`.
 | `utils` | string, date, validation and metrics helpers |
 | `queue` | background jobs |
 | `cache` | in-memory and Redis caching |
-| `realtime` | the WebSocket registry, rooms, SSE, pub/sub |
+| `realtime` | WebSocket rooms, presence, SSE and pub/sub |
 | `ws` | WebSocket frame handling in `toxi-core` |
 | `multipart` | the `Multipart` extractor for `multipart/form-data` uploads |
 | `mail` | SMTP |
@@ -314,9 +310,11 @@ for in-flight requests, and returns `Ok(())`.
 | `openapi` | OpenAPI spec building |
 | `tower-http-full` | every tower-http layer, and `CompressionLayer` |
 | `sqlx-full` | `sqlx::query!`, `query_as!` and `migrate!` |
-| `grpc` | unary gRPC over the HTTP/2 paths |
-| `http3` | the QUIC listener |
-| `full` | everything above except `grpc` and `http3` |
+| `client` | outbound HTTP client |
+| `grpc` | gRPC server and client |
+| `lambda` | AWS Lambda runtime |
+| `http3` | HTTP/3 |
+| `full` | everything above except `grpc`, `lambda` and `http3` |
 
 ```toml
 # roughly everything
