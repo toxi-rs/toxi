@@ -12,6 +12,7 @@ which remains the full documentation hub.
 - The bring-your-own guide's Diesel, diesel-async and SeaORM examples are compiled, and it covers sign-in and migrations on each ORM.
 - `serverless` and `idle-exit` features, passed through to `toxi-core`.
 - `toxi::core`, a re-export of `toxi-core` itself.
+- Unix domain sockets: `Server::listen("unix:/path")` serves on a socket file, on unix, with the same limits and shutdown as TCP.
 - `Body`, `BodySender`, `BodyError` and `BodyClosed` in the prelude, for streaming responses. `examples/sse.rs` shows a Server-Sent Events endpoint.
 - `client` feature: `toxi::client::Client`, a pooled HTTP client with timeouts, retries and a circuit breaker. `Client`, `ClientError` and `ClientResponse` are in the prelude when it is on.
 - `multipart` feature: the `toxi::multipart::Multipart` extractor for file uploads. `Multipart` and `Field` are in the prelude when it is on.

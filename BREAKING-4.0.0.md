@@ -120,6 +120,26 @@ toxi-auth = { version = "4", default-features = false, features = ["redis", "oau
 | `RedisBackend` | `queue` | `queue-redis` on the facade, `redis` on toxi-queue |
 | `graphql::Context::with_database` | `graphql` | `graphql` with `database` on the facade, `database` on toxi-graphql |
 
+### New in 4.0.0, off until you ask
+
+Nothing here changes an existing app. Each is a feature on the facade that
+passes through to toxi-core, or plain API.
+
+| feature or API | what it adds |
+|---|---|
+| `http3` | an HTTP/3 server on QUIC beside the TLS listener |
+| `webtransport` | WebTransport sessions on the HTTP/3 server (`Http3Server::webtransport`) |
+| `acme` | `SecureServer::auto_tls`: certificates from Let's Encrypt or any ACME directory, cached and renewed |
+| `grpc` | gRPC server and client over the existing h2 paths |
+| `client` | a pooled outbound HTTP client with deadlines, retries and a circuit breaker |
+| `lambda` | `serverless::serve` and `serve_events` for AWS Lambda |
+| `serverless` | `serverless::vercel::serve` for Vercel Functions |
+| `idle-exit` | `Server::exit_when_idle`, for hosts that start a machine on the next request |
+| `openapi` | an OpenAPI 3.1 document and docs page from your routes |
+| `ws`, `multipart` | WebSocket sockets and streamed file uploads |
+| unix sockets (no feature) | `Server::listen("unix:/path")` serves on a socket file, on unix |
+| `HttpService` (no feature) | `Server::new` takes any `HttpService`: a `Router`, or a router under tower and tower-http layers. Existing `Server::new(router)` calls are unchanged |
+
 ### Default feature set
 
 ```toml
