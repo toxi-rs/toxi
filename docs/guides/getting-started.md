@@ -307,7 +307,7 @@ for in-flight requests, and returns `Ok(())`.
 | `security` | crypto primitives and the HTML sanitizer |
 | `graphql` | GraphQL types |
 | `plugin` | the plugin lifecycle |
-| `openapi` | OpenAPI spec building |
+| `openapi` | OpenAPI 3.1 written from your routes and handler types, with a docs page |
 | `tower-http-full` | every tower-http layer, and `CompressionLayer` |
 | `sqlx-full` | `sqlx::query!`, `query_as!` and `migrate!` |
 | `client` | outbound HTTP client |

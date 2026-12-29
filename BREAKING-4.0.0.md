@@ -358,6 +358,29 @@ let mut rx = sub.into_inner();
 `WebSocketConnection::new` still buffers `DEFAULT_CHANNEL_CAPACITY`, which is
 100, so nothing changes about what is kept unless you ask for more.
 
+### toxi-openapi document types
+
+The maps in the document types are `BTreeMap` now, so the JSON comes out
+in the same order every run. `Schema` gained `Ref` and `Json` variants so
+it reads back what it wrote, and `ToSchema` is implemented for every
+`JsonSchema` type.
+
+```rust,ignore
+// 3.x
+let mut paths: HashMap<String, PathItem> = spec.paths;
+impl ToSchema for UserId { fn schema() -> Schema { Schema::integer() } }
+
+// 4.0.0
+let mut paths: BTreeMap<String, PathItem> = spec.paths;
+#[derive(JsonSchema)]
+struct UserId(u64);
+```
+
+A `match` on `Schema` needs arms for `Schema::Ref` and `Schema::Json`.
+`Schema::object` takes any iterator of pairs, so passing a `HashMap` still
+works. Most apps will not write a document by hand any more:
+`router.openapi("/openapi.json")` writes it from the routes.
+
 ## The sanitizer in toxi-security
 
 `sanitize_html` and `strip_tags` keep their signatures and change their

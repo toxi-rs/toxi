@@ -127,7 +127,7 @@ no ORM and no migrations.
 | `storage` | File storage on local disk |
 | `storage-s3` | S3 storage |
 | `graphql` | GraphQL |
-| `openapi` | OpenAPI document generation |
+| `openapi` | OpenAPI 3.1 written from your routes, with a docs page |
 | `plugin` | Plugins |
 | `security` | Encryption, hashing, HMAC signing, secure tokens, HTML sanitizing |
 | `ws` | WebSocket messages |

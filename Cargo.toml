@@ -136,7 +136,7 @@ tls-ring = ["toxi-core/tls-ring"]
 ws = ["toxi-core/ws"]
 
 # multipart/form-data uploads, streamed field by field.
-multipart = ["toxi-core/multipart"]
+multipart = ["toxi-core/multipart", "toxi-openapi?/multipart"]
 
 # Individual feature groups
 sqlx-full = ["database", "toxi-db/sqlx-full"]
@@ -159,7 +159,9 @@ security = ["dep:toxi-security"]
 utils = ["dep:toxi-utils"]
 graphql = ["dep:toxi-graphql"]
 plugin = ["dep:toxi-plugin"]
-openapi = ["dep:toxi-openapi"]
+# OpenAPI 3.1 from your routes and handler types, plus a docs page.
+# Off, the router records nothing and no schema code is built.
+openapi = ["dep:toxi-openapi", "dep:toxi-macros", "toxi-core/openapi"]
 
 # Bring your own everything: HTTP, routing and extractors, nothing else.
 # Only means something alongside `default-features = false`, which is what
@@ -169,3 +171,7 @@ minimal = []
 [package.metadata.docs.rs]
 features = ["full", "http3", "webtransport", "acme", "grpc", "lambda", "serverless", "idle-exit"]
 targets = ["x86_64-unknown-linux-gnu"]
+
+[[example]]
+name = "openapi"
+required-features = ["openapi"]

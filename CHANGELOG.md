@@ -16,7 +16,8 @@ which remains the full documentation hub.
 - `ws` feature: `WebSocketUpgrade::on_upgrade_socket`.
 - `grpc` feature: gRPC server and client.
 - `lambda` feature: `toxi::serverless::serve` and `serve_events` for AWS Lambda.
-- `openapi` feature: `toxi::openapi`, with `OpenApiSpec`, `OpenApiBuilder` and `ToSchema` in the prelude.
+- `openapi` feature: an OpenAPI 3.1 document written from your routes and handler types. `router.openapi("/openapi.json").docs_ui("/docs")` serves it with a docs page, `#[api]` (at `toxi::openapi::api`) adds doc comments, tags, responses and security. `OpenApiExt`, `JsonSchema`, `OpenApiSpec`, `OpenApiBuilder` and `ToSchema` are in the prelude. `examples/openapi.rs` and `docs/guides/openapi.md` show it. With the feature off nothing of it is compiled.
+- Handlers can return `Json<T>` and `Result<Json<T>>`.
 - `RequestId` and `RequestIdLayer` in the prelude.
 - `full` includes `multipart`, `ws`, `client` and `openapi`.
 - `http3`, `tls-ring` and `tls-aws-lc` features, passed through to toxi-core. `tls-ring` and `tls-aws-lc` pick the TLS crypto provider.

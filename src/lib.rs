@@ -45,7 +45,7 @@
 //! | `security`  | `toxi-security`     | Encryption, hashing and signing       |
 //! | `graphql`   | `toxi-graphql`      | GraphQL                               |
 //! | `plugin`    | `toxi-plugin`       | Plugins                               |
-//! | `openapi`   | `toxi-openapi`      | OpenAPI document generation           |
+//! | `openapi`   | `toxi-openapi`      | OpenAPI 3.1 from your routes, docs page |
 //! | `auth-oauth2` | `toxi-auth`       | OAuth2 client and provider            |
 //! | `auth-redis`  | `toxi-auth`       | Redis session store                   |
 //! | `storage-s3`  | `toxi-storage`    | S3 storage                            |
@@ -213,8 +213,28 @@ pub use toxi_security as security;
 /// Re-export [`toxi_utils`] as `utils`: string, date, and validation helpers.
 pub use toxi_utils as utils;
 
+/// OpenAPI 3.1 written from your routes and handler types, with a docs
+/// page: [`toxi_openapi`], plus the `#[api]` attribute.
+///
+/// ```rust
+/// use toxi::openapi::{api, OpenApiExt};
+/// use toxi::prelude::*;
+///
+/// /// Say hello
+/// #[api(tag = "greetings")]
+/// async fn hello() -> Json<String> {
+///     Json("hello".into())
+/// }
+///
+/// let mut router = Router::new();
+/// router.get("/hello", hello);
+/// router.openapi("/openapi.json").title("Greeter").docs_ui("/docs");
+/// ```
 #[cfg(feature = "openapi")]
-pub use toxi_openapi as openapi;
+pub mod openapi {
+    pub use toxi_macros::api;
+    pub use toxi_openapi::*;
+}
 
 #[cfg(feature = "multipart")]
 /// `multipart/form-data` uploads, streamed field by field.
@@ -331,10 +351,11 @@ pub mod prelude {
     /// GraphQL handler and schema types.
     pub use toxi_graphql::{GraphQLHandler, GraphQLSchema};
 
-    // Plugin
+    // OpenAPI
     #[cfg(feature = "openapi")]
-    /// OpenAPI spec building. The rest of the crate is at `toxi::openapi`.
-    pub use toxi_openapi::{OpenApiSpec, OpenApiBuilder, ToSchema};
+    /// OpenAPI: `router.openapi(...)` and the `JsonSchema` derive. The rest,
+    /// `#[api]` included, is at `toxi::openapi`.
+    pub use toxi_openapi::{JsonSchema, OpenApiBuilder, OpenApiExt, OpenApiSpec, ToSchema};
 
     #[cfg(feature = "plugin")]
     /// Plugin manager, trait, and info types.
@@ -413,6 +434,10 @@ mod prose {
     #[cfg(feature = "realtime")]
     #[doc = include_str!("../docs/guides/realtime.md")]
     pub struct Realtime;
+
+    #[cfg(feature = "openapi")]
+    #[doc = include_str!("../docs/guides/openapi.md")]
+    pub struct OpenApi;
 
     #[cfg(feature = "templates")]
     #[doc = include_str!("../docs/guides/static-files.md")]

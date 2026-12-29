@@ -16,5 +16,6 @@ Start with getting started, then pick what your app needs.
 - [API keys](api-keys.md)
 - [Background jobs](background-jobs.md)
 - [Real-time](realtime.md)
+- [OpenAPI and API docs](openapi.md)
 - [Fullstack](fullstack.md)
 - [CLI](cli.md)
