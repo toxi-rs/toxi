@@ -20,6 +20,7 @@ which remains the full documentation hub.
 - `RequestId` and `RequestIdLayer` in the prelude.
 - `full` includes `multipart`, `ws`, `client` and `openapi`.
 - `http3`, `tls-ring` and `tls-aws-lc` features, passed through to toxi-core. `tls-ring` and `tls-aws-lc` pick the TLS crypto provider.
+- `webtransport` and `acme` features, passed through to toxi-core: WebTransport sessions on the HTTP/3 server, and `SecureServer::auto_tls` for certificates from Let's Encrypt with renewal. Neither is in `full`.
 - `AnyError` and `AnyResult` in the prelude: a handler can return `Result<Response, E>` for any `E: Into<Error>`, `AnyResult<Response>` for any error at all, or a plain `Response`.
 
 ### Changed

@@ -107,6 +107,11 @@ full = [
 # QUIC/HTTP3 server support. Off unless asked, it dominates cold build time -
 # which is why it is not in `full`, whatever this comment used to sit next to.
 http3 = ["toxi-core/http3"]
+# WebTransport sessions on the HTTP/3 server. Turns on http3.
+webtransport = ["toxi-core/webtransport"]
+# Automatic HTTPS: SecureServer::auto_tls gets and renews a certificate
+# from Let's Encrypt or any ACME directory.
+acme = ["toxi-core/acme"]
 # gRPC over the existing h2 and h2c paths: all four call shapes, deadlines,
 # health and reflection. Lives in toxi-core, so a facade user needs this
 # passthrough to reach it.
@@ -162,5 +167,5 @@ openapi = ["dep:toxi-openapi"]
 minimal = []
 
 [package.metadata.docs.rs]
-features = ["full", "http3", "grpc", "lambda", "serverless", "idle-exit"]
+features = ["full", "http3", "webtransport", "acme", "grpc", "lambda", "serverless", "idle-exit"]
 targets = ["x86_64-unknown-linux-gnu"]

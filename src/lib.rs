@@ -57,7 +57,9 @@
 //! | `grpc`      | `toxi-core`         | gRPC server and client. Not in `full` |
 //! | `lambda`    | `toxi-core`         | AWS Lambda runtime. Not in `full`     |
 //! | `http3`     | `toxi-core`         | HTTP/3. Not in `full`                 |
-//! | `full`      |                     | Everything except `grpc`, `lambda` and `http3` |
+//! | `webtransport` | `toxi-core`      | WebTransport over HTTP/3. Not in `full` |
+//! | `acme`      | `toxi-core`         | Automatic HTTPS. Not in `full`        |
+//! | `full`      |                     | Everything except `grpc`, `lambda`, `http3`, `webtransport` and `acme` |
 //!
 //! ## Use your own data layer
 //!

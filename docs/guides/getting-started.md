@@ -314,7 +314,9 @@ for in-flight requests, and returns `Ok(())`.
 | `grpc` | gRPC server and client |
 | `lambda` | AWS Lambda runtime |
 | `http3` | HTTP/3 |
-| `full` | everything above except `grpc`, `lambda` and `http3` |
+| `webtransport` | WebTransport sessions over HTTP/3 |
+| `acme` | automatic HTTPS from Let's Encrypt |
+| `full` | everything above except `grpc`, `lambda`, `http3`, `webtransport` and `acme` |
 
 ```toml
 # roughly everything
