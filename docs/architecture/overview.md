@@ -232,12 +232,12 @@ the common case and has a shorter route: `Server::with_cors(CorsConfig)`.
 keeps the original in the source chain.
 
 The default rendering is JSON: the error's status, `Content-Type:
-application/json` and `{"error":"<message>"}`. There is also a
-development HTML page, used only when `TOXI_ENV` is unset or exactly
-`development`, the request's `Accept` contains `text/html`, and the error
-is a 5xx. Set `TOXI_ENV` in production.
+application/json` and `{"error":"<message>"}`. A 4xx says what was
+wrong. A 5xx says only the status, `{"error":"Internal Server Error"}`,
+and the detail goes to the log. With `TOXI_ENV=development` a 5xx body
+keeps the detail, which helps on your own machine and nowhere else.
 
-Both carry `Server: Toxi/<version>`.
+Every error response carries `Server: Toxi/<version>`.
 
 `Result<T>` is `Result<T, E = Error>`, which keeps the prelude's alias
 from shadowing `std::result::Result` for third-party derive macros in the

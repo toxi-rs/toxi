@@ -135,12 +135,14 @@ no ORM and no migrations.
 | `client` | Outbound HTTP client with retries and a circuit breaker |
 | `grpc` | gRPC server and client. Not in `full` |
 | `lambda` | AWS Lambda runtime |
+| `serverless` | Run a `Router` as a Vercel Function. Off by default, not in `full` |
+| `idle-exit` | `Server::exit_when_idle`, for hosts that restart a stopped machine on the next request. Off by default, not in `full` |
 | `http3` | HTTP/3. Not in `full` |
 | `tower-http-full` | All tower-http layers, including `CompressionLayer` |
 | `sqlx-full` | sqlx's `query!`, `query_as!` and `migrate!` macros |
 | `tls-ring` | TLS with ring. Used unless you pick `tls-aws-lc` |
 | `tls-aws-lc` | TLS with aws-lc-rs (needs cmake and a C compiler) |
-| `full` | Everything above except `grpc`, `lambda`, `http3` and `tls-aws-lc` |
+| `full` | Everything above except `grpc`, `lambda`, `serverless`, `idle-exit`, `http3` and `tls-aws-lc` |
 
 ## Upgrading from 3.x
 
