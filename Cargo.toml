@@ -61,7 +61,7 @@ http = "1"
 # The guides teach handlers that hold a sqlx pool and errors built with
 # thiserror. Both are what a reader would write, and both are needed here
 # for those examples to be compiled by `cargo test --doc`.
-sqlx = { version = "0.8.2", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-native-roots", "sqlite", "any", "derive", "chrono", "json"] }
+sqlx = { version = "0.8.2", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-native-roots", "sqlite", "postgres", "any", "derive", "chrono", "json"] }
 thiserror = "2.0"
 async-trait = "0.1"
 # The worker loop in the jobs guide logs and stamps a retry time, the same
@@ -76,6 +76,31 @@ http-body = "1"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["server"] }
 tokio-stream = "0.1"
+# The bring-your-own guide and the byo_* examples and tests run on these,
+# so the Diesel and SeaORM code a reader copies is compiled and tested.
+# 2.4 and 1.1 sit on libsqlite3-sys 0.30, the one sqlx 0.8 links.
+diesel = { version = "2.4", features = ["sqlite", "r2d2", "returning_clauses_for_sqlite_3_35"] }
+diesel-async = { version = "0.10", features = ["postgres", "deadpool"] }
+diesel_migrations = { version = "2.4", features = ["sqlite"] }
+sea-orm = { version = "1.1", default-features = false, features = ["sqlx-sqlite", "sqlx-postgres", "runtime-tokio-rustls", "macros"] }
+sea-orm-migration = { version = "1.1", default-features = false, features = ["runtime-tokio-rustls", "sqlx-sqlite"] }
+tempfile = "3"
+
+[[example]]
+name = "byo_sqlx"
+required-features = ["auth"]
+
+[[example]]
+name = "byo_diesel"
+required-features = ["auth"]
+
+[[example]]
+name = "byo_diesel_async"
+required-features = ["auth"]
+
+[[example]]
+name = "byo_seaorm"
+required-features = ["auth"]
 
 [features]
 default = ["database", "auth", "templates", "utils"]

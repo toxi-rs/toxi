@@ -89,11 +89,13 @@ toxi = { version = "4", default-features = false, features = ["auth"] }
 
 Without `database`, toxi-auth gives you JWT, sessions (in memory and
 Redis), OAuth2, Argon2 hashing, the `Role` and `Permission` types and the
-TOTP maths. What it does not give you is the parts that read a toxi-db
-database: `AuthorizationService`, `RequireRole`, `RequirePermission`,
-`ApiKey`, `ApiKeyMiddleware`, the token stores in `security`, and
-`Role::permissions` / `Role::has_permission`. `toxi = { version = "4" }`
-is unchanged: `database` turns toxi-auth's `database` back on.
+TOTP maths, and the role guards and API key middleware over a
+`RoleStore` or `ApiKeyStore` you implement for your own ORM. What it does
+not give you is the toxi-db side: the toxi-db implementations of those
+traits, `AuthorizationService`, the `ApiKey` helpers that write rows, the
+token stores in `security`, and `Role::permissions` /
+`Role::has_permission`. `toxi = { version = "4" }` is unchanged:
+`database` turns toxi-auth's `database` back on.
 
 Using toxi-auth directly, the feature is on by default, so only a lean
 build has to say anything:
@@ -204,6 +206,7 @@ Through the facade it comes with `database`, which is on by default.
 | `Job::name` is `fn name() -> &'static str` | toxi-queue | a registry maps a stored name back to a type before it has an instance to ask. An `impl Job` that overrides it drops the `&self` |
 | `QueueBackend::fail` returns `Failure` | toxi-queue | the backend decides between another attempt and the dead letter queue, so it is the only thing that can say which gauge moved. An external backend has to report `Requeued`, `DeadLettered` or `Unknown` |
 | `reclaim` is a required method on `QueueBackend` | toxi-queue | a default returning `Ok(0)` is the silent job loss the method exists to remove, so a backend outside the crate has to say what it does |
+| `RequireRole::new`, `RequirePermission::new` and `ApiKeyMiddleware::new` take `impl RoleStore` / `impl ApiKeyStore` | toxi-auth | so they work over any ORM. `Arc<dyn Database>`, `DbPool` and `Arc<DbPool>` still compile unchanged. A type of your own that implements `Database` needs `RoleStore` or `ApiKeyStore` too, or wrap it in `Arc<dyn Database>` |
 | `RequireRole::check` and `RequirePermission::check` return `Granted` | toxi-auth | `#[must_use]` on a `ToxiResult<bool>` is lost the moment `?` unwraps it, so `guard.check(&req).await?;` compiled and discarded the answer. Use `require()` to refuse, or `check()?.granted()` to inspect |
 | the request id in `http::Extensions` is `RequestId`, not `String` | toxi-middleware | extensions are keyed by type, so a bare `String` collided with every other `String` any layer put there |
 | `GraphQLHandler` is generic over the root types | toxi-graphql | it was concretely typed on the crate's own roots and context, so an application's own schema was a type error. The context comes from `Q::Context`; `with_context` covers a context with no `Default` |
@@ -530,6 +533,7 @@ can detect and a half export that arrives looking complete.
 | `filter_in(col, [])` emits `1 = 0` | toxi-db | previously `IN ()`: a no match on SQLite, a syntax error on PostgreSQL and MySQL |
 | `Pagination::from_page` clamps `per_page` to 1000 and errors on overflow | toxi-db | a request for more than 1000 per page now gets 1000 |
 | the `Model` derive emits `?` placeholders | toxi-macros | nobody, unless you read the generated SQL. It is what makes the derive work on MySQL |
+| `toxi migrate` runs the project's ORM tool | toxi-cli | a project with `diesel`, `diesel-async`, `sea-orm` or `refinery` in its `Cargo.toml`, or `sqlx` without toxi-db, now has `toxi migrate run`, `revert`, `status` and `toxi generate migration` go to that tool instead of the built-in runner. `[migrations] tool = "toxi-db"` keeps the built-in runner |
 | API keys are header only | toxi-auth | anyone passing a key in the query string. `allow_query_param()` restores it |
 | sessions are stored keyed by hash | toxi-auth | existing sessions stop resolving. `RedisSessionStore::with_legacy_lookup` migrates them |
 | a TOTP code cannot be reused within its step | toxi-auth | anyone who submitted the same code twice on purpose |

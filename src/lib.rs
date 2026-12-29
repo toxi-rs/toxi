@@ -420,7 +420,7 @@ mod prose {
     #[doc = include_str!("../docs/guides/background-jobs.md")]
     pub struct BackgroundJobs;
 
-    #[cfg(feature = "database")]
+    #[cfg(all(feature = "database", feature = "auth"))]
     #[doc = include_str!("../docs/guides/bring-your-own.md")]
     pub struct BringYourOwn;
 
