@@ -120,13 +120,16 @@ no ORM and no migrations.
 | `utils` | String, date and validation helpers. Default |
 | `auth-oauth2` | OAuth2 client and provider |
 | `auth-redis` | Redis session store |
-| `queue` | Background jobs |
-| `cache` | In-memory and Redis cache |
+| `queue` | Background jobs, in memory |
+| `queue-postgres` | The PostgreSQL queue backend |
+| `queue-redis` | The Redis queue backend |
+| `cache` | In-memory cache |
+| `cache-redis` | Redis cache |
 | `realtime` | WebSocket rooms, presence and SSE |
 | `mail` | Email over SMTP |
 | `storage` | File storage on local disk |
 | `storage-s3` | S3 storage |
-| `graphql` | GraphQL |
+| `graphql` | GraphQL. With `database`, the context can carry the database |
 | `openapi` | OpenAPI 3.1 written from your routes, with a docs page |
 | `plugin` | Plugins |
 | `security` | Encryption, hashing, HMAC signing, secure tokens, HTML sanitizing |
@@ -160,6 +163,11 @@ Some features are now separate:
 
 - OAuth2 is `auth-oauth2` and the Redis session store is `auth-redis`.
 - S3 is `storage-s3`; `storage` is local disk only.
+- `RedisCache` is `cache-redis`; `cache` is in memory only.
+- The Postgres and Redis queue backends are `queue-postgres` and
+  `queue-redis`; `queue` is in memory only.
+- `graphql` no longer brings a database driver. `database` alongside it
+  gives the context its database handle.
 - `middleware::tower_http::*` and `prelude::CompressionLayer` need
   `tower-http-full`. `Compress` and `CompressLayer` work without it.
 - `sqlx::query!`, `query_as!` and `migrate!` through `toxi::db::sqlx` need

@@ -321,16 +321,17 @@ struct PrefixSplit<A, B> {
     guarded: B,
 }
 
+// a Router and the layers over it answer HttpResponse, http::Response<Body>
 impl<A, B> Service<Request> for PrefixSplit<A, B>
 where
-    A: Service<Request, Response = Response, Error = Error> + Clone + Send + 'static,
+    A: Service<Request, Response = HttpResponse, Error = Error> + Clone + Send + 'static,
     A::Future: Send + 'static,
-    B: Service<Request, Response = Response, Error = Error> + Clone + Send + 'static,
+    B: Service<Request, Response = HttpResponse, Error = Error> + Clone + Send + 'static,
     B::Future: Send + 'static,
 {
-    type Response = Response;
+    type Response = HttpResponse;
     type Error = Error;
-    type Future = Pin<Box<dyn Future<Output = Result<Response>> + Send>>;
+    type Future = Pin<Box<dyn Future<Output = Result<HttpResponse>> + Send>>;
 
     fn poll_ready(&mut self, _cx: &mut Context<'_>) -> Poll<std::result::Result<(), Error>> {
         Poll::Ready(Ok(()))

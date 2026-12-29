@@ -28,6 +28,9 @@ which remains the full documentation hub.
 
 ### Changed
 
+- **Breaking:** `cache` is the in-memory cache and `cache-redis` adds `RedisCache`. `queue` is the in-memory queue, `queue-postgres` and `queue-redis` add those backends, and `prelude::PostgresBackend` needs `queue-postgres`. `graphql` no longer brings toxi-db or sqlx; with `database` on, its context can carry the database. `full` turns all of them on. See `BREAKING-4.0.0.md`.
+- tower-http layers wrap a `Router` directly, through `Router::layer` or a `ServiceBuilder`, and `Server::new` takes the result.
+- The direct tower-http dependency is gone; `CorsLayer` and `Any` come through toxi-middleware.
 - **Breaking:** the request body extractor in the prelude is `RawBody<T>`. `Body` is the body type.
 - **Breaking:** `default` is `database`, `auth`, `templates` and `utils`. `queue`, `cache`, `realtime`, `mail`, `storage`, `graphql`, `plugin` and `security` are opt-in. `features = ["full"]` turns them all on.
 - **Breaking:** OAuth2 needs `auth-oauth2` and the Redis session store needs `auth-redis`.

@@ -37,8 +37,11 @@
 //! | `auth`      | `toxi-auth`         | JWT, sessions, 2FA, password hashing. Default |
 //! | `templates` | `toxi-template`     | Server-side templates. Default        |
 //! | `utils`     | `toxi-utils`        | String, date and validation helpers. Default |
-//! | `queue`     | `toxi-queue`        | Background jobs                       |
-//! | `cache`     | `toxi-cache`        | In-memory and Redis cache             |
+//! | `queue`     | `toxi-queue`        | Background jobs, in memory            |
+//! | `queue-postgres` | `toxi-queue`   | `PostgresBackend` for the queue       |
+//! | `queue-redis` | `toxi-queue`      | `RedisBackend` for the queue          |
+//! | `cache`     | `toxi-cache`        | In-memory cache                       |
+//! | `cache-redis` | `toxi-cache`      | `RedisCache`                          |
 //! | `realtime`  | `toxi-realtime`     | WebSocket rooms and SSE               |
 //! | `mail`      | `toxi-mail`         | Email over SMTP                       |
 //! | `storage`   | `toxi-storage`      | Local file storage                    |
@@ -185,7 +188,8 @@ pub use toxi_auth as auth;
 pub use toxi_queue as queue;
 
 #[cfg(feature = "cache")]
-/// Re-export [`toxi_cache`] as `cache`: in-memory and Redis caching.
+/// Re-export [`toxi_cache`] as `cache`: in-memory caching, and Redis with
+/// `cache-redis`.
 pub use toxi_cache as cache;
 
 #[cfg(feature = "realtime")]
@@ -272,6 +276,10 @@ pub mod prelude {
     /// The body type, and the pieces for producing one as it goes.
     pub use toxi_core::types::{Body, BodyClosed, BodyError, BodySender};
 
+    /// `http::Response<Body>`: what a `Router` and the layers over it answer
+    /// as a `tower::Service`.
+    pub use toxi_core::service::HttpResponse;
+
     // Middleware
     /// Middleware types: `ServiceBuilder`, `LoggerLayer`, `CorsLayer`,
     /// `CacheLayer`, `MetricsLayer`.
@@ -333,8 +341,11 @@ pub mod prelude {
 
     // Queue
     #[cfg(feature = "queue")]
-    /// Queue types: `Queue`, `Job`, `PostgresBackend`.
-    pub use toxi_queue::{Queue, Job, PostgresBackend};
+    /// Queue types: `Queue`, `Job`.
+    pub use toxi_queue::{Queue, Job};
+    #[cfg(feature = "queue-postgres")]
+    /// `PostgresBackend`, with `queue-postgres`.
+    pub use toxi_queue::PostgresBackend;
 
     // Cache
     #[cfg(feature = "cache")]
@@ -416,7 +427,7 @@ mod prose {
     #[doc = include_str!("../docs/guides/api-keys.md")]
     pub struct ApiKeys;
 
-    #[cfg(feature = "queue")]
+    #[cfg(all(feature = "queue-postgres", feature = "queue-redis", feature = "database"))]
     #[doc = include_str!("../docs/guides/background-jobs.md")]
     pub struct BackgroundJobs;
 

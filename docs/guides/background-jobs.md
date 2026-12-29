@@ -8,18 +8,21 @@ moved to a dead letter queue when they run out of attempts.
 
 ## Install
 
-The queue is not a default feature, so turn it on:
+The queue is not a default feature, so turn it on. `queue` is the
+in-memory backend; `queue-postgres` and `queue-redis` add the persistent
+ones, each with its own driver:
 
 ```toml
 [dependencies]
-toxi = { version = "4", features = ["queue"] }
+toxi = { version = "4", features = ["queue-postgres"] }
 tokio = { version = "1", features = ["full"] }
 async-trait = "0.1"
 serde = { version = "1", features = ["derive"] }
 ```
 
-`features = ["full"]` includes it too. Everything is under `toxi::queue`,
-and `toxi::prelude::*` brings in `Queue`, `Job` and `PostgresBackend`.
+`features = ["full"]` includes all three. Everything is under `toxi::queue`,
+and `toxi::prelude::*` brings in `Queue` and `Job`, plus `PostgresBackend`
+with `queue-postgres`.
 `JobWrapper` is at `toxi::queue::job::JobWrapper`.
 
 ## Defining a job
@@ -248,8 +251,8 @@ may be handed to a second worker.
 | Backend | Survives a restart | Shared between instances | Good for |
 |---|---|---|---|
 | `MemoryBackend` | No | No | Tests and development |
-| `PostgresBackend` | Yes | Yes | Production, if you have Postgres |
-| `RedisBackend` | Yes, if Redis persists | Yes | Production, if you have Redis |
+| `PostgresBackend` (`queue-postgres`) | Yes | Yes | Production, if you have Postgres |
+| `RedisBackend` (`queue-redis`) | Yes, if Redis persists | Yes | Production, if you have Redis |
 
 All three support priorities, delays, retries and dead letters, and never
 hand one job to two workers.

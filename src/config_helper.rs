@@ -1,6 +1,6 @@
 use crate::config::Config;
 use toxi_middleware::CorsLayer;
-use tower_http::cors::Any;
+use toxi_middleware::Any;
 
 /// Build a [`CorsLayer`] from the application configuration
 pub fn cors_layer_from_config(config: &Config) -> CorsLayer {

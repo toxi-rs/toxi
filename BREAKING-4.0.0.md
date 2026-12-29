@@ -115,6 +115,10 @@ toxi-auth = { version = "4", default-features = false, features = ["redis", "oau
 | tower-http layers past `cors`, `prelude::CompressionLayer` | always | `tower-http-full` |
 | `sqlx::query!`, `query_as!`, `migrate!` | always | `sqlx-full` |
 | `RateLimiter::with_db` | always | `database` on the facade, `db-rate-limit` on toxi-middleware |
+| `RedisCache` | `cache` | `cache-redis` on the facade, `redis` on toxi-cache |
+| `PostgresBackend`, `prelude::PostgresBackend` | `queue` | `queue-postgres` on the facade, `postgres` on toxi-queue |
+| `RedisBackend` | `queue` | `queue-redis` on the facade, `redis` on toxi-queue |
+| `graphql::Context::with_database` | `graphql` | `graphql` with `database` on the facade, `database` on toxi-graphql |
 
 ### Default feature set
 
@@ -186,6 +190,31 @@ Compile time SQL checking is the most expensive part of sqlx to build, which is
 why it is opt in now. Nothing changes for `toxi_db::query` and the `_sql`
 methods, which is how the framework itself talks to the database.
 
+### Redis cache, queue backends, GraphQL and the database
+
+`cache`, `queue` and `graphql` are the light versions now: an in-memory
+cache, an in-memory queue, and GraphQL with no database driver. The
+persistent backends are features of their own, so a build compiles only the
+driver it talks to.
+
+```toml
+# 3.x
+toxi = { version = "3", features = ["cache", "queue", "graphql"] }
+
+# 4.0.0, the same backends
+toxi = { version = "4", features = ["cache-redis", "queue-postgres", "queue-redis", "graphql", "database"] }
+```
+
+Using the crates directly:
+
+```toml
+toxi-cache = { version = "4", features = ["redis"] }
+toxi-queue = { version = "4", features = ["postgres", "redis"] }
+toxi-graphql = { version = "4", features = ["database"] }
+```
+
+`full` turns all of them on.
+
 ### RateLimiter::with_db
 
 ```toml
@@ -216,6 +245,11 @@ Through the facade it comes with `database`, which is on by default.
 | `PluginManager::load_plugins_from_directory` returns `LoadReport`, `PluginLoader::load_from_directory` returns `DirectoryLoad` | toxi-plugin | they returned a count and a `Vec<LoadedPlugin>`, and one bad library stopped the whole directory. The new types carry what loaded and a `LoadFailure` (path and error) per library that did not. See below |
 | `RealtimeError` has a new `ChannelMismatch` variant | toxi-realtime | only an exhaustive `match`. Add an arm or a `_` |
 | `RealtimeError::ChannelNotFound` is gone | toxi-realtime | no call returned it: `publish` and `subscribe` create a channel on first use, and `subscriber_count` answers `None` for one that does not exist. Delete match arms that name it |
+| a `Router` as a `tower::Service` answers `http::Response<Body>`, not `ToxiResponse`, and takes `http::Request<B>` for any body of bytes | toxi-core, toxi | so tower-http layers wrap it directly. Middleware of your own written as `S: Service<Request, Response = ToxiResponse>` asks for `S::Response: IntoServiceResponse` instead and wraps the call in `service::normalize`; see `toxi_core::service`. Handlers and `Router::handle` are unchanged. A `ServiceExt` adapter called on a router needs the request type named, `ServiceExt::<Request>::map_response(router, ..)` |
+| toxi middleware layers (`LoggerLayer`, `RequestIdLayer`, `AuthLayer` and the rest) answer `http::Response<Body>` | toxi-middleware, toxi-auth | code that called one directly and used a `ToxiResponse`-only method on the result, such as `into_inner()`, drops that call |
+| `RedisCache`, `toxi_cache::redis` and `CacheError::Redis` are behind `redis` | toxi-cache | `cache-redis` on the facade |
+| `PostgresBackend`, `RedisBackend` and their modules are behind `postgres` and `redis` | toxi-queue | `queue-postgres` and `queue-redis` on the facade. `prelude::PostgresBackend` needs `queue-postgres` |
+| `graphql::Context::database` and `with_database` are behind `database` | toxi-graphql | off by default on the crate now, and `database` on the facade turns it on |
 | `CacheStats` carries `evictions` | toxi-cache | a value built field by field needs the extra field |
 | toxi-testing no longer depends on toxi-db | toxi-testing | a test build stops compiling the Postgres, MySQL and SQLite drivers it never used. Depend on toxi-db directly if a test needs it |
 | `QueryBuilder::build()` returns `Result<String, OrmError>` | toxi-db | identifiers are checked, and dropping a rejected clause would silently widen the query |

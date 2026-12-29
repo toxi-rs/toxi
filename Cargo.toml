@@ -48,11 +48,11 @@ toxi-storage = { version = "4", optional = true, default-features = false }
 toxi-macros = { version = "4", optional = true }
 toxi-utils = { version = "4", optional = true }
 toxi-openapi = { version = "4", optional = true }
-toxi-graphql = { version = "4", optional = true }
+# database support comes with this crate's `database` feature
+toxi-graphql = { version = "4", optional = true, default-features = false }
 toxi-plugin = { version = "4", optional = true }
 serde = "1.0.228"
 serde_json = "1.0.149"
-tower-http = { version = "0.6.11", features = ["cors"] }
 
 [dev-dependencies]
 tokio = { version = "1.48", features = ["macros", "rt-multi-thread", "test-util"] }
@@ -112,7 +112,10 @@ full = [
     "auth-oauth2",
     "auth-redis",
     "queue",
+    "queue-postgres",
+    "queue-redis",
     "cache",
+    "cache-redis",
     "realtime",
     "templates",
     "mail",
@@ -168,12 +171,18 @@ sqlx-full = ["database", "toxi-db/sqlx-full"]
 # toxi-auth?/database: if auth is on, give it the database half too. If it
 # is on without this feature, auth is JWT, sessions, OAuth2 and hashing,
 # and no ORM is compiled.
-database = ["dep:toxi-db", "dep:toxi-macros", "toxi-middleware/db-rate-limit", "toxi-auth?/database"]
+# toxi-graphql?/database likewise: the GraphQL context can carry the database.
+database = ["dep:toxi-db", "dep:toxi-macros", "toxi-middleware/db-rate-limit", "toxi-auth?/database", "toxi-graphql?/database"]
 auth = ["dep:toxi-auth"]
 auth-oauth2 = ["auth", "toxi-auth/oauth2"]
 auth-redis = ["auth", "toxi-auth/redis"]
+# In-memory queue. Each persistent backend brings its own driver.
 queue = ["dep:toxi-queue"]
+queue-postgres = ["queue", "toxi-queue/postgres"]
+queue-redis = ["queue", "toxi-queue/redis"]
+# In-memory cache. cache-redis adds RedisCache and the redis crate.
 cache = ["dep:toxi-cache"]
+cache-redis = ["cache", "toxi-cache/redis"]
 realtime = ["dep:toxi-realtime"]
 templates = ["dep:toxi-template"]
 mail = ["dep:toxi-mail"]
