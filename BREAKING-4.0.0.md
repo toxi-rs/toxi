@@ -212,6 +212,7 @@ Through the facade it comes with `database`, which is on by default.
 | `PluginConfig::auto_reload` is gone | toxi-plugin | nothing read it, so a host that set it got no reloading and no warning |
 | `PluginManager::load_plugins_from_directory` returns `LoadReport`, `PluginLoader::load_from_directory` returns `DirectoryLoad` | toxi-plugin | they returned a count and a `Vec<LoadedPlugin>`, and one bad library stopped the whole directory. The new types carry what loaded and a `LoadFailure` (path and error) per library that did not. See below |
 | `RealtimeError` has a new `ChannelMismatch` variant | toxi-realtime | only an exhaustive `match`. Add an arm or a `_` |
+| `RealtimeError::ChannelNotFound` is gone | toxi-realtime | no call returned it: `publish` and `subscribe` create a channel on first use, and `subscriber_count` answers `None` for one that does not exist. Delete match arms that name it |
 | `CacheStats` carries `evictions` | toxi-cache | a value built field by field needs the extra field |
 | toxi-testing no longer depends on toxi-db | toxi-testing | a test build stops compiling the Postgres, MySQL and SQLite drivers it never used. Depend on toxi-db directly if a test needs it |
 | `QueryBuilder::build()` returns `Result<String, OrmError>` | toxi-db | identifiers are checked, and dropping a rejected clause would silently widen the query |
