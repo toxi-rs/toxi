@@ -52,15 +52,15 @@ Toxi 4.0.0 is faster, does more in one binary (HTTP/1.1, HTTP/2, HTTP/3, gRPC, W
 
 ### Security
 
-Fixed in the member crates and picked up by upgrading:
+From the member crates, picked up by upgrading:
 
-- `sanitize_html` and `strip_tags` (toxi-security) run on ammonia. The 3.x sanitizer could be bypassed and could assemble a working payload from inert markup.
-- `QueryBuilder` (toxi-db) no longer interpolates identifiers and escapes values for the chosen dialect, closing an SQL injection that depended on call order.
-- 5xx responses and gRPC errors (toxi-core) no longer send internal error text, such as database connection details, to callers.
-- `RequestId` (toxi-middleware) validates the incoming header instead of copying caller input into logs.
-- CSRF protection (toxi-middleware) accepts correct tokens, and allowing frames no longer drops other security headers.
+- `sanitize_html` and `strip_tags` (toxi-security) run on ammonia, which parses HTML the way a browser does.
+- `QueryBuilder` (toxi-db) checks identifiers and escapes values for the chosen dialect.
+- 5xx responses and gRPC errors (toxi-core) keep internal error text in the log, not in the response.
+- `RequestId` (toxi-middleware) validates the incoming header before it reaches the logs.
+- CSRF protection (toxi-middleware) matches cookie names exactly, and allowing frames keeps the other security headers.
 - toxi-auth hashes reset and verification tokens, encrypts TOTP secrets, and compares OAuth2 state in constant time.
-- `NamespacedCache::flush` (toxi-cache) clears only its namespace instead of the whole store.
+- `NamespacedCache::flush` (toxi-cache) clears only its namespace.
 
 ## 3.2.2 - 2026-12-17
 

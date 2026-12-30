@@ -261,9 +261,8 @@ same module.
 HTTP/2 windows are 256 KiB per stream and 1 MiB per connection on all
 three h2 paths. A TLS listener advertises the ALPN it actually serves:
 `http/1.1` for `Http1`, `h2` for `Http2`, both for `Auto`.
-`adaptive_window` is on for cleartext `Auto` and off for cleartext
-`Http2`, which is a deliberate split: upstream h2 measured slower with it
-over TLS, and good on cleartext.
+`adaptive_window` is on for cleartext `Auto`, off for cleartext `Http2`,
+and off over TLS.
 
 `SecureServer` takes the same hardening: body limit, request head
 timeout, read buffer cap and h2 windows.
