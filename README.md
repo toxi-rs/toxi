@@ -132,7 +132,8 @@ no ORM and no migrations.
 | `graphql` | GraphQL. With `database`, the context can carry the database |
 | `openapi` | OpenAPI 3.1 written from your routes, with a docs page |
 | `plugin` | Plugins |
-| `security` | Encryption, hashing, HMAC signing, secure tokens, HTML sanitizing |
+| `security` | Encryption, hashing, HMAC signing, secure tokens, HTML escaping |
+| `security-sanitize` | `sanitize_html` and `strip_tags`, on ammonia. Turns on `security` |
 | `ws` | WebSocket messages |
 | `multipart` | File uploads |
 | `client` | Outbound HTTP client with retries and a circuit breaker |
@@ -153,7 +154,8 @@ no ORM and no migrations.
 
 The default feature set is smaller in 4.0. If your 3.x code used queue,
 cache, realtime, mail, storage, graphql, plugin or security, either enable
-those features or use `full`:
+those features or use `full`. For `sanitize_html` and `strip_tags`, the
+feature is `security-sanitize`:
 
 ```toml
 toxi = { version = "4", features = ["full"] }

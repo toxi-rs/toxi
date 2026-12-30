@@ -119,6 +119,7 @@ toxi-auth = { version = "4", default-features = false, features = ["redis", "oau
 | `PostgresBackend`, `prelude::PostgresBackend` | `queue` | `queue-postgres` on the facade, `postgres` on toxi-queue |
 | `RedisBackend` | `queue` | `queue-redis` on the facade, `redis` on toxi-queue |
 | `graphql::Context::with_database` | `graphql` | `graphql` with `database` on the facade, `database` on toxi-graphql |
+| `sanitize_html`, `strip_tags` | `security` | `security-sanitize` on the facade, `sanitize` on toxi-security |
 
 ### New in 4.0.0, off until you ask
 
@@ -283,6 +284,7 @@ Through the facade it comes with `database`, which is on by default.
 | `S3Storage` and the `s3` module are behind `s3` | toxi-storage | `storage-s3` on the facade |
 | a closure handler with a bare `Ok(..)` and no declared return type | toxi-core | the handler output is generic now, so the error type no longer infers |
 | `AuthorizationService`, `RequireRole`, `RequirePermission`, `ApiKey`, `ApiKeyMiddleware`, the `security` token stores and `Role::permissions` are behind `database` | toxi-auth | on by default on the crate, and `database` on the facade turns it on |
+| `sanitize_html` and `strip_tags` need a feature | toxi-security | `security-sanitize` on the facade, `sanitize` on the crate. `security` alone keeps encryption, hashing, HMAC, tokens and `escape_html` |
 | `SecurityError` has a new `WeakKey` variant | toxi-security | only an exhaustive `match` on the enum. Add an arm or a `_` |
 | `WebSocketConnection::new` returns `(Self, Subscription)` | toxi-realtime | it returned `(Self, broadcast::Receiver<Message>)`. See below |
 | `WebSocketError` has a new `Closed` variant | toxi-realtime | only an exhaustive `match`. Add an arm or a `_` |
@@ -440,8 +442,24 @@ works. Most apps will not write a document by hand any more:
 
 ## The sanitizer in toxi-security
 
-`sanitize_html` and `strip_tags` keep their signatures and change their
-output. Both now run on [`ammonia`](https://docs.rs/ammonia), which parses
+`sanitize_html` and `strip_tags` are behind a feature now. They keep their
+signatures and change their output.
+
+```toml
+# 3.x
+toxi = { version = "3", features = ["security"] }
+
+# 4.0.0
+toxi = { version = "4", features = ["security-sanitize"] }
+
+# or the crate on its own
+toxi-security = { version = "4", features = ["sanitize"] }
+```
+
+`security` alone is encryption, hashing, HMAC, tokens and `escape_html`,
+without ammonia and its HTML parser. `full` includes `security-sanitize`.
+
+Both now run on [`ammonia`](https://docs.rs/ammonia), which parses
 with html5ever the way a browser does. The hand written passes they replace
 were bypassable by 17 of a 20 payload corpus, and on four of those inputs
 they assembled a working payload out of markup that a browser treats as

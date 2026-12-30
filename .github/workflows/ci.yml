@@ -49,6 +49,8 @@ jobs:
       # not build; so did 4.0.0 before release, through toxi-graphql.
       - name: Check the full feature set
         run: cargo check --all-targets --features full
+      - name: Check security without the sanitizer
+        run: cargo check --no-default-features --features security
       - name: Check the opt-in server features
         run: cargo check --features http3,webtransport,acme
       - name: Run tests

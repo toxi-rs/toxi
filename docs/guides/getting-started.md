@@ -304,7 +304,8 @@ for in-flight requests, and returns `Ok(())`.
 | `mail` | SMTP |
 | `storage` | local file storage |
 | `storage-s3` | the S3 backend |
-| `security` | crypto primitives and the HTML sanitizer |
+| `security` | crypto primitives and HTML escaping |
+| `security-sanitize` | the HTML sanitizer, `sanitize_html` and `strip_tags` |
 | `graphql` | GraphQL types |
 | `plugin` | the plugin lifecycle |
 | `openapi` | OpenAPI 3.1 written from your routes and handler types, with a docs page |

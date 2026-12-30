@@ -123,7 +123,7 @@ full = [
     "graphql",
     "plugin",
     "openapi",
-    "security",
+    "security-sanitize",
     "utils",
     "tower-http-full",
     "sqlx-full",
@@ -189,7 +189,10 @@ mail = ["dep:toxi-mail"]
 storage = ["dep:toxi-storage"]
 storage-s3 = ["storage", "toxi-storage/s3"]
 tower-http-full = ["toxi-middleware/tower-http-full"]
+# Encryption, hashing, HMAC, tokens, escape_html. Light.
 security = ["dep:toxi-security"]
+# sanitize_html and strip_tags, which bring ammonia's HTML parser.
+security-sanitize = ["security", "toxi-security/sanitize"]
 utils = ["dep:toxi-utils"]
 graphql = ["dep:toxi-graphql"]
 plugin = ["dep:toxi-plugin"]

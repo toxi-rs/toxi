@@ -46,6 +46,7 @@
 //! | `mail`      | `toxi-mail`         | Email over SMTP                       |
 //! | `storage`   | `toxi-storage`      | Local file storage                    |
 //! | `security`  | `toxi-security`     | Encryption, hashing and signing       |
+//! | `security-sanitize` | `toxi-security` | `sanitize_html` and `strip_tags` |
 //! | `graphql`   | `toxi-graphql`      | GraphQL                               |
 //! | `plugin`    | `toxi-plugin`       | Plugins                               |
 //! | `openapi`   | `toxi-openapi`      | OpenAPI 3.1 from your routes, docs page |

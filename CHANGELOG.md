@@ -34,6 +34,7 @@ which remains the full documentation hub.
 - The direct tower-http dependency is gone; `CorsLayer` and `Any` come through toxi-middleware.
 - **Breaking:** the request body extractor in the prelude is `RawBody<T>`. `Body` is the body type.
 - **Breaking:** `default` is `database`, `auth`, `templates` and `utils`. `queue`, `cache`, `realtime`, `mail`, `storage`, `graphql`, `plugin` and `security` are opt-in. `features = ["full"]` turns them all on.
+- **Breaking:** `sanitize_html` and `strip_tags` need `security-sanitize`. `security` alone is encryption, hashing, HMAC, tokens and `escape_html`, without ammonia's HTML parser. `full` includes `security-sanitize`.
 - **Breaking:** OAuth2 needs `auth-oauth2` and the Redis session store needs `auth-redis`.
 - **Breaking:** `auth` no longer turns on `database`. With `auth` alone you get JWT, sessions, OAuth2 and password hashing without the ORM. The database-backed parts (`AuthorizationService`, role and permission guards, `ApiKey`, the token stores) need `database`.
 - **Breaking:** `storage` is local files only. S3 is `storage-s3`.
