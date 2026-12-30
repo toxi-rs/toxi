@@ -41,15 +41,15 @@ file.
 
 ## The model
 
-`#[derive(Model)]` needs `sqlx::FromRow` alongside it and an `id` field. The
+`#[derive(Model)]` needs `FromRow` alongside it and an `id` field. The
 table name comes from `#[model(table = "...")]`, and without it the name is the
 struct name lowercased with an `s` on the end.
 
 ```rust,no_run
 use toxi::prelude::*;
-use toxi::db::sqlx;
+use toxi::db::FromRow;
 
-#[derive(Model, sqlx::FromRow, Serialize)]
+#[derive(Model, FromRow, Serialize)]
 #[model(table = "notes")]
 struct Note {
     id: i64,

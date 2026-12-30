@@ -6,6 +6,8 @@ which remains the full documentation hub.
 
 ## 4.0.0 - 2026-12-18
 
+Toxi 4.0.0 is faster, does more in one binary (HTTP/1.1, HTTP/2, HTTP/3, gRPC, WebSocket, server-sent events, WebTransport, automatic HTTPS, OpenAPI from your handlers, your own ORM with `toxi migrate`, serverless) and builds smaller by default, with every optional part behind a feature.
+
 ### Added
 
 - `byo_diesel`, `byo_diesel_async`, `byo_seaorm` and `byo_sqlx` examples: a small CRUD API on each data layer with an extractor that hands out a connection, error mapping, a transaction and toxi-auth on top, run as integration tests on SQLite and Postgres.
