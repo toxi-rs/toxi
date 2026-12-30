@@ -504,9 +504,10 @@ async fn count(State(db): State<DbPool>) -> AnyResult<Response> {
 }
 ```
 
-`DbPool::pool()` hands you the `sqlx::AnyPool` underneath. `#[derive(Model)]`
-needs a `FromRow` beside it: `toxi::db::FromRow` needs nothing more, and
-`sqlx::FromRow` (as here) needs `sqlx` in your own `Cargo.toml`.
+`DbPool::pool()` hands you the `sqlx::AnyPool` underneath. Note that
+`#[derive(Model)]` needs `sqlx::FromRow` alongside it, and sqlx's derive
+emits `::sqlx::` paths, so a crate using the derive needs `sqlx` in its
+own `Cargo.toml` even though `toxi::db::sqlx` re-exports the types.
 
 ## What stays with toxi-db
 

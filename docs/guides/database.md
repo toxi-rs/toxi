@@ -14,11 +14,12 @@ already has it:
 [dependencies]
 toxi = "4"                 # database, auth, templates, utils
 tokio = { version = "1", features = ["full"] }
+sqlx = { version = "0.8", default-features = false }
 serde = { version = "1", features = ["derive"] }
 ```
 
-`sqlx` is only needed if you call it yourself. Models derive
-`toxi::db::FromRow`, which reaches sqlx through toxi.
+Add `sqlx` to your own `Cargo.toml` too. Models derive `sqlx::FromRow`,
+and that derive needs `sqlx` as a direct dependency.
 
 To take the database and leave the rest:
 
@@ -118,14 +119,12 @@ let db = DbPool::connect(&url).await?;
 ## Models
 
 A model is a struct that maps to one table. It derives `Model` and
-`FromRow`, because `Model` requires `FromRow<AnyRow>`. `toxi::db::FromRow`
-works without sqlx in your `Cargo.toml`; `sqlx::FromRow` works too if you
-have it.
+`sqlx::FromRow`, because `Model` requires `FromRow<AnyRow>`.
 
 ```rust,no_run
-use toxi::db::{FromRow, Model};
+use toxi::db::{sqlx, Model};
 
-#[derive(Debug, Clone, Model, FromRow)]
+#[derive(Debug, Clone, Model, sqlx::FromRow)]
 #[model(table = "users")]
 pub struct User {
     pub id: i64,
