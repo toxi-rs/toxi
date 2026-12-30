@@ -1,10 +1,15 @@
 # The toxi CLI
 
-Install it with Cargo. The command is called `toxi`.
+Install it with the script, or with Cargo. The command is called `toxi`.
 
 ```bash
+curl -fsSL https://rust-toxi.dev/cli.sh | sh
+# or
 cargo install toxi-cli
 ```
+
+`TOXI_VERSION=4.0.0` pins a version for the script, and `TOXI_INSTALL_DIR`
+picks where it puts the binary.
 
 ## Create a project
 

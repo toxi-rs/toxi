@@ -20,7 +20,7 @@ The default features are `database`, `auth`, `templates` and `utils`. Add
 The `toxi` command line tool scaffolds projects, runs migrations and more:
 
 ```text
-cargo install toxi-cli
+curl -fsSL https://rust-toxi.dev/cli.sh | sh   # or: cargo install toxi-cli
 toxi new my-app
 ```
 

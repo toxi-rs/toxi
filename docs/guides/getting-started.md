@@ -24,8 +24,9 @@ The default features add `database`, `auth`, `templates` and `utils`, and
 of this page.
 
 `toxi new my-app --type bare` writes this same starting point for you,
-with a `toxi.toml` and a test file. The CLI is `cargo install toxi-cli`,
-and the binary it installs is called `toxi`.
+with a `toxi.toml` and a test file. Install the CLI with
+`curl -fsSL https://rust-toxi.dev/cli.sh | sh` or `cargo install toxi-cli`; the binary is
+called `toxi`.
 
 ## A first server
 
@@ -333,7 +334,7 @@ toxi = { version = "4", default-features = false }
 ## The CLI
 
 ```bash
-cargo install toxi-cli
+curl -fsSL https://rust-toxi.dev/cli.sh | sh   # or: cargo install toxi-cli
 
 toxi new myapp --type bare      # one main.rs, nothing prescribed
 toxi new myapp --type api       # REST layout, models and migrations

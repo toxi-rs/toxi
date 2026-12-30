@@ -101,7 +101,7 @@ async fn main() -> Result<()> {
 ## Scaffolding
 
 ```bash
-cargo install toxi-cli
+curl -fsSL https://rust-toxi.dev/cli.sh | sh   # or: cargo install toxi-cli
 
 toxi new myapp --type bare       # one main.rs, nothing prescribed
 toxi new myapp --type api        # REST layout with models and migrations
