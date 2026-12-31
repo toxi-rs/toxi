@@ -185,7 +185,10 @@ async fn room_demo(manager: Arc<WebSocketManager>, conn_id: String) -> toxi::rea
 
 `join_room` creates the room if needed. `broadcast_to_room` takes the
 manager as its last argument. A room nobody has joined gives
-`WebSocketError::RoomNotFound`.
+`WebSocketError::RoomNotFound`, and a room where some connections have
+closed gives `WebSocketError::PartialSend { failed }` after the rest got
+the message. `broadcast_to_room_report` returns the ids that failed, for
+`manager.remove_connection`.
 
 ### Messages
 
@@ -206,9 +209,10 @@ let frame = text.to_ws_message()?;
 # }
 ```
 
-`to_ws_message` converts to the frame type for writing; `from_ws_message`
-goes the other way and parses text that happens to be JSON into
-`Message::Json`.
+`to_ws_message` converts to the frame type for writing, and
+`Message::json` goes out as one text frame of JSON. `from_ws_frame` goes
+the other way: every text frame is `Message::Text`, JSON or not, and
+`decode_json::<T>()` decodes it.
 
 ## Server-Sent Events
 
