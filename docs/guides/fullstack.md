@@ -410,7 +410,8 @@ async fn main() -> Result<()> {
 
 For per-route work such as an API key check, write a `tower::Layer` whose
 service implements `Endpoint`. `Router::layer` applies it to every route
-registered after it:
+on the router, and `Router::route_layer` to the routes registered after
+it only:
 
 ```rust,no_run
 use toxi::prelude::*;

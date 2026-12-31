@@ -228,8 +228,10 @@ fn api_routes(db: Arc<dyn Database>) -> Router {
 }
 ```
 
-`layer` applies to routes registered after it, so call it before `get` and
-`post`. The gate leaves the user id on the request, and handlers read it
+`layer` wraps every route on the router, whenever it was added, and the
+404 and 405 answers too. To gate only some routes, register the open ones
+first and use `route_layer`, which wraps only the routes registered after
+it. The gate leaves the user id on the request, and handlers read it
 back with `req.extensions().get::<i64>()`.
 
 ## Letting users manage their own keys

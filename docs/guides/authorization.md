@@ -250,8 +250,10 @@ fn admin_routes(db: Arc<dyn Database>) -> Router {
 }
 ```
 
-`layer` applies to routes registered after it, so call it before `get` and
-`post`. The same shape with a `RequirePermission` gates on a permission
+`layer` wraps every route on the router, whenever it was added, and the
+404 and 405 answers too. To gate only some routes, register the open ones
+first and use `route_layer`, which wraps only the routes registered after
+it. The same shape with a `RequirePermission` gates on a permission
 instead.
 
 That router needs whatever sets the user id to have run already, so mount

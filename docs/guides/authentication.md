@@ -238,8 +238,9 @@ Every request through it needs a token, including browser `OPTIONS`
 preflights, so it suits a pure API better than an app with a login page.
 
 **On the routes of one router**, with `Router::layer`. It takes a
-`tower::Layer` whose service implements `Endpoint`, and applies to routes
-registered after it:
+`tower::Layer` whose service implements `Endpoint`, and wraps every route
+on the router. `Router::route_layer` takes the same layer and wraps only
+the routes registered after it, for a router with some open routes:
 
 ```rust,no_run
 use std::future::Future;
